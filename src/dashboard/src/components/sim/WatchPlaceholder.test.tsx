@@ -29,7 +29,7 @@ test('a run that opens on its end: its result, and the keys that go on from it',
   const html = renderToStaticMarkup(<WatchPlaceholder opens="result" />);
   assert.deepEqual(boxes(html), ['run-bar', 'verdict', 'colony-1', 'colony-2']);
   const said = words(html);
-  for (const word of ['Watch it again', 'The judge’s scores, out of 10', 'Survival', 'Innovation', 'Read the report']) assert.ok(said.includes(word), `${word}: ${said}`);
+  for (const word of ['Watch it again', 'Read the report']) assert.ok(said.includes(word), `${word}: ${said}`);
   assert.doesNotMatch(said, /Leader|wins|months/, 'a bar stands for each of the run\'s own words');
 });
 

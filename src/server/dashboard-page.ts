@@ -103,7 +103,8 @@ export function openingFrame(url: URL, run: boolean): string {
     case 'sim':
       // A run key's press shows its wait; one with a typed what-if (`prompt`) builds its scenario first.
       if (startsRun(query)) return query.get('prompt')?.trim() ? 'sim:building' : 'sim:starting';
-      if (saved) return query.get('watchTurn') === 'end' ? 'sim:result' : 'sim';
+      // A saved run opens on its result, or on the colony a phone was showing.
+      if (saved) return query.get('watchTurn') === 'end' ? 'sim:result' : query.get('watchPlace') === '2' ? 'sim:second' : 'sim';
       return run ? 'sim' : 'sim:empty';
     case 'reports':
     case 'viz':
@@ -152,17 +153,22 @@ export interface DashboardKnown {
 /** The dashboard's page for `url`: the build's `html` with the header, the frame, the files and the answers written in. */
 export function dashboardPageHtml(html: string, { frames, files }: TabFrames, url: URL, known: DashboardKnown): string {
   const tab = openingTab(url);
-  const frame = openingFrames(url, known.run !== false).map(name => frames[name] ?? '').join('');
+  const name = openingFrame(url, known.run !== false);
+  const frame = openingFrames(url, known.run !== false).map(part => frames[part] ?? '').join('');
+  // A press on another tab before the script has drawn stays on the saved run, as the dashboard's own header does.
+  const replay = url.searchParams.get('replay');
   const { scripts, styles } = files[tab] ?? { scripts: [], styles: [] };
   const asked = [
+    // The first drawing waits for the header and the frame, which stand over the answers.
+    `<link rel="expect" href="#${BOOT_ANSWERS_ID}" blocking="render">`,
     ...scripts.map(file => `<link rel="modulepreload" crossorigin href="/${file}">`),
     ...styles.map(file => `<link rel="preload" as="style" crossorigin href="/${file}">`),
   ].join('');
   const answers = { ...known.answers, ...(known.run === undefined ? {} : { run: known.run }) };
   // Each piece goes in through a function: a `$` in it is its own and no pattern of replace().
   return html
-    .replace(HEADER_PLACE, () => siteHeaderHtml({ page: 'sim', current: tab }))
-    .replace(FRAME_PLACE, () => (frame ? `<section class="boot-frame" data-boot-frame inert aria-hidden="true">${frame}</section>` : ''))
+    .replace(HEADER_PLACE, () => siteHeaderHtml({ page: 'sim', current: tab, ...(replay ? { keep: `replay=${encodeURIComponent(replay)}` } : {}) }))
+    .replace(FRAME_PLACE, () => (frame ? `<section class="boot-frame" data-boot-frame${name.endsWith(':empty') ? '="empty"' : ''} inert aria-hidden="true">${frame}</section>` : ''))
     .replace(ANSWERS_PLACE, () => `<script type="application/json" id="${BOOT_ANSWERS_ID}">${scriptJson(answers)}</script>`)
     .replace('</head>', () => `${asked}</head>`);
 }

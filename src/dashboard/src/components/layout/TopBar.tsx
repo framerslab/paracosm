@@ -72,6 +72,17 @@ export function runActionsAnchor(): HTMLElement | null {
 }
 
 /**
+ * The place, among its links and keys, of the one that has the focus in the
+ * header the page came with (src/server/dashboard-page.ts); -1 where none has.
+ * This header has the same markup and takes that one's place, so a visitor on
+ * the keyboard goes on from where they were.
+ */
+function reachedKey(): number {
+  const bar = typeof document === 'undefined' ? null : document.querySelector('.boot-shell .sh-bar');
+  return bar ? Array.from(bar.querySelectorAll('a, button')).findIndex(key => key === document.activeElement) : -1;
+}
+
+/**
  * The dashboard's header: the one header of every page (assets/site-header.js),
  * the same markup the server writes into the landing page and the API docs,
  * with the dashboard's tabs, How it works and the look moved through its hooks. The run's actions stand in its slot while a run
@@ -86,6 +97,7 @@ export function TopBar({
   const host = useRef<HTMLDivElement>(null);
   const header = useRef<SiteHeaderHandle | null>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [reached] = useState(reachedKey);
   // Write the markup once so tab updates preserve focus.
   const [html] = useState(() => siteHeaderHtml({ page: 'sim', current: activeTab }));
   const latest = useRef({ onTabChange, onHowItWorks, howItWorksOpen, setTheme, chat: scenario.policies.characterChat });
@@ -95,6 +107,7 @@ export function TopBar({
     const bar = host.current?.querySelector<HTMLElement>('.sh-bar');
     if (!bar) return undefined;
     const keyRef = howItWorksKeyRef as MutableRefObject<HTMLElement | null> | undefined;
+    if (reached >= 0) bar.querySelectorAll<HTMLElement>('a, button')[reached]?.focus({ preventScroll: true });
     const handle = mountSiteHeader(bar, {
       onTab: tab => latest.current.onTabChange(tab),
       tabHref: tab => (tab === 'about' ? '/about' : createDashboardTabHref(window.location.href, tab)),

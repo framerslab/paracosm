@@ -5,6 +5,7 @@ import { LoadProblem, PlaceholderFrame, useHeldFor, useLoadingPhase, useRetry } 
 import { watchOpens, WatchPlaceholder } from '../sim/WatchPlaceholder';
 import { ReportsPlaceholder } from '../reports/ReportsPlaceholder';
 import { VizPlaceholder } from '../viz/VizPlaceholder';
+import { watchPlaceFromHref } from '../../tab-routing';
 import { entryScriptUrl, reloadIfTabFileGone } from './tabReload';
 import { TAB_LOADING, TAB_OFFLINE, TAB_FAILED, TAB_RUN_FAILED, TAB_STALLED, TAB_SCENARIO_RETRYING, TRY_AGAIN, TRYING } from './frameWords';
 import styles from './lazyTab.module.scss';
@@ -237,7 +238,7 @@ export function TabLoading({ tab, placeholder, scenarioRetrying, failed = false,
       <span className="sr-only">{TAB_LOADING}</span>
       <PlaceholderFrame phase={phase} className={styles.host} inert>
         {placeholder ?? (tab === 'ReportView' ? <ReportsPlaceholder /> : tab === 'SwarmViz' ? <VizPlaceholder />
-          : <WatchPlaceholder opens={watchOpens(window.location.href)} />)}
+          : <WatchPlaceholder opens={watchOpens(window.location.href)} place={watchPlaceFromHref(window.location.href)} />)}
       </PlaceholderFrame>
     </div>
   );

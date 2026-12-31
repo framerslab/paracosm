@@ -43,6 +43,46 @@
           }, { once: true });
         }
       }, true);
+      // A script that neither comes nor fails: the page says so, with the same way out, and goes on if it comes after all.
+      setTimeout(() => {
+        const failure = document.getElementById('boot-failed');
+        if (!failure || !failure.hidden) return;
+        failure.querySelector('[data-why]').textContent = 'This page is taking longer than usual.';
+        failure.hidden = false;
+      }, 20000);
+    </script>
+    <script>
+      // The width a classic scrollbar takes from a panel, for the page's first
+      // frame. Keep in sync with src/theme/scrollbarWidth.ts, which goes on from here.
+      // It stands over the stylesheets: a script under one waits for it, and the
+      // browser would draw the page without its header meanwhile.
+      (() => {
+        if (!window.CSS || !CSS.supports('scrollbar-gutter', 'stable')) return;
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;top:0;left:-200px;width:100px;height:100px;overflow-y:scroll;scrollbar-width:thin;visibility:hidden;pointer-events:none';
+        document.documentElement.appendChild(probe);
+        const width = Math.max(0, probe.offsetWidth - probe.clientWidth);
+        probe.remove();
+        const root = document.documentElement;
+        root.style.setProperty('--scrollbar-w', width + 'px');
+        root.style.setProperty('--scrollbar-gutter', width > 0 ? 'stable' : 'auto');
+      })();
+      // What this browser knows of the page before its script does. A saved run's
+      // line the visitor took away earlier in this session stays away
+      // (src/components/layout/ReplayBanner.tsx), and a tab with a run of its own,
+      // or one being started, is not told there is none (src/hooks/feedStart.ts).
+      (() => {
+        const query = new URLSearchParams(location.search);
+        const run = query.get('replay');
+        const root = document.documentElement;
+        try {
+          const kept = run && !query.get('instead') ? sessionStorage.getItem('paracosm:replay-banner:' + run) : null;
+          root.toggleAttribute('data-saved-line-away', kept === 'minimized' || kept === 'closed');
+          root.toggleAttribute('data-run-near', sessionStorage.getItem('paracosm:tabRun') !== null || localStorage.getItem('paracosm:launchPending') === '1');
+        } catch {
+          // Storage can be unavailable: the page stands as the server sent it.
+        }
+      })();
     </script>
     <title>Simulate one scenario side by side under different leaders | Paracosm</title>
 
@@ -116,34 +156,6 @@
   </head>
   <body>
     <a href="#main-content" class="skip-to-content">Skip to the page</a>
-    <script>
-      // The width a classic scrollbar takes from a panel, for the page's first
-      // frame. Keep in sync with src/theme/scrollbarWidth.ts, which goes on from here.
-      (() => {
-        if (!window.CSS || !CSS.supports('scrollbar-gutter', 'stable')) return;
-        const probe = document.createElement('div');
-        probe.style.cssText = 'position:fixed;top:0;left:-200px;width:100px;height:100px;overflow-y:scroll;scrollbar-width:thin;visibility:hidden;pointer-events:none';
-        document.body.appendChild(probe);
-        const width = Math.max(0, probe.offsetWidth - probe.clientWidth);
-        probe.remove();
-        const root = document.documentElement;
-        root.style.setProperty('--scrollbar-w', width + 'px');
-        root.style.setProperty('--scrollbar-gutter', width > 0 ? 'stable' : 'auto');
-      })();
-      // A saved run's line the visitor took away earlier in this session stays
-      // away in that frame too, as src/components/layout/ReplayBanner.tsx keeps it.
-      (() => {
-        const query = new URLSearchParams(location.search);
-        const run = query.get('replay');
-        if (!run || query.get('instead')) return;
-        try {
-          const kept = sessionStorage.getItem('paracosm:replay-banner:' + run);
-          document.documentElement.toggleAttribute('data-saved-line-away', kept === 'minimized' || kept === 'closed');
-        } catch {
-          // Storage can be unavailable: the line shows.
-        }
-      })();
-    </script>
     <div id="app">
       <div id="root">
         <!--
@@ -163,7 +175,7 @@
                 <path d="M14 9.5 16.8 6.7a3 3 0 0 1 4.24 4.24L18.2 13.8a3 3 0 0 1-4.2.05" />
                 <path d="M8.5 2.5v2.5M2.5 8.5H5M15.5 21.5V19M21.5 15.5H19" />
               </svg>
-              <span>This page did not load. Reload to try again. <a href="">Reload</a></span>
+              <span><span data-why>This page did not load. Reload to try again.</span> <a href="">Reload</a></span>
             </p>
             <!--
               A real H1 and H2 for crawlers and screen readers without

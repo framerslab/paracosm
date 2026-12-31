@@ -63,7 +63,7 @@ function RunBar({ opens }: { opens: WatchOpens }) {
           {opens === 'turn' ? <>
             <span className={key(barStyles.back)}><span aria-hidden="true">‹</span><span className={barStyles.word}>Back</span></span>
             {/* A run that opens plays, one opened on a turn is held: the key's own word comes with it. */}
-            <span className={key(barStyles.toggle)}><span aria-hidden="true">Ⅱ</span><span className={barStyles.word}><WordShape words="Pause" /></span></span>
+            <span className={key(barStyles.toggle)}><WordShape words="Ⅱ" /><span className={barStyles.word}><WordShape words="Pause" /></span></span>
             <span className={key(barStyles.forward)}><span aria-hidden="true">›</span><span className={barStyles.word}>Forward</span></span>
             <span className={key(barStyles.latest)}><span aria-hidden="true">⇥</span><span className={barStyles.unread} /><span className={barStyles.word}>Latest</span></span>
           </> : <span className={key(barStyles.toggle)}><span aria-hidden="true">▶</span><span className={barStyles.restart}>Watch it again</span></span>}
@@ -80,13 +80,13 @@ function RunBar({ opens }: { opens: WatchOpens }) {
 }
 
 /** A turn: the two colonies, each with its crisis, its figures and its decision, and the trace beside them. */
-function Stage() {
+function Stage({ place: shown }: { place: number }) {
   return (
-    <div className={simStyles.watchTurn} data-watch-place="1">
-      <div className={gridStyles.pair} data-watch-place="1" data-stage="" data-colonies="2" data-run-gets-screen="">
+    <div className={simStyles.watchTurn} data-watch-place={shown + 1}>
+      <div className={gridStyles.pair} data-watch-place={shown + 1} data-stage="" data-colonies="2" data-run-gets-screen="">
         <div className={gridStyles.placeSwitch}>
           <div className={`${gridStyles.placeRow} ${styles.places}`}>
-            {PLACES.map(place => <span key={place} className={gridStyles.placeKey} aria-selected={place === 0}>
+            {PLACES.map(place => <span key={place} className={gridStyles.placeKey} aria-selected={place === shown}>
               <span className={gridStyles.placeFigure} data-type-role="label">{place + 1}</span>{' '}
               <span data-type-role="leader-name"><WordShape words={NAMES_LIKE[place]} /></span>
             </span>)}
@@ -157,12 +157,13 @@ function Verdict() {
   );
 }
 
-export function WatchPlaceholder({ opens = 'turn' }: { opens?: WatchOpens }) {
+/** `place` is the colony a phone shows (`watchPlace` in the address), the first (0) or the second (1). */
+export function WatchPlaceholder({ opens = 'turn', place = 0 }: { opens?: WatchOpens; place?: number }) {
   return (
     <div className={`${simStyles.root} ${styles.root}`} data-pair-typography="" data-watch-opens={opens}>
       <RunBar opens={opens} />
       <div className={simStyles.scrollableBody} data-watch-body="">
-        {opens === 'result' ? <Verdict /> : <Stage />}
+        {opens === 'result' ? <Verdict /> : <Stage place={place} />}
       </div>
     </div>
   );

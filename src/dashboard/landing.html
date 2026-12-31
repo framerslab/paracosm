@@ -21,6 +21,8 @@
 <!-- The look, before first paint: the saved one, otherwise the system's
      (siteLookScript in assets/site-header.js, the same rule on every page). -->
 __SITE_LOOK__
+<!-- The first drawing waits for the header and the title, so a move here from another page shows no empty one between them. -->
+<link rel="expect" href="#lp-title" blocking="render">
 <script>
   // Privacy and Terms are pages of their own (/privacy and /terms). A link to
   // either of this page's old fragments opens its page, before anything is

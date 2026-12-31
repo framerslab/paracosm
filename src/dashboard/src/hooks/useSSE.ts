@@ -1016,6 +1016,8 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     const open = async (withToken = false) => {
       if (cancelled) return;
       const opening = ++openings;
+      // The page has gone from this run, or has asked for it anew: an answer that comes now is nobody's.
+      const left = () => cancelled || opening !== openings;
       // For replay mode, pre-check that the session exists via a
       // lightweight GET /sessions/:id. A bogus ?replay=X URL would
       // otherwise enter an invisible SSE reconnect loop as the
@@ -1023,7 +1025,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       if (replaySessionId) {
         try {
           const probe = await fetch(`/sessions/${encodeURIComponent(replaySessionId)}`);
-          if (cancelled) return;
+          if (left()) return;
           if (probe.status === 404) {
             setState(prev => ({ ...prev, status: 'replay_not_found', feedRead: true }));
             return;
@@ -1036,7 +1038,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             return;
           }
           const answer = await probe.json().catch(() => null);
-          if (cancelled) return;
+          if (left()) return;
           // A digital twin's own view reads its world itself, which can be one this server does not list.
           if (answer?.meta?.kind !== 'digital-twin') askRunScenario(answer?.meta?.scenarioId);
           savedUsage = savedRunUsage(answer?.meta);
@@ -1045,6 +1047,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         } catch {
           // Network-level failure (offline / CORS). Fall through to
           // EventSource open which will retry with backoff.
+          if (left()) return;
         }
       }
       // Switch the EventSource between live (/events) and replay
@@ -1199,7 +1202,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         if (replaySessionId) {
           const named = savedRunFacts?.headerMetrics !== undefined && savedRunFacts.scenarioId === pageScenarioIdRef.current;
           void orAMoment(named || runScenario === null ? Promise.resolve() : runScenario.read).then(() => {
-            if (!cancelled && opening === openings) hold.release('whole');
+            if (!left()) hold.release('whole');
           });
         }
       });

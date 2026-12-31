@@ -15,6 +15,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { useScenarioContext, useScenarioReady } from '../../App';
 import { savedSessions, type StoredSessionMeta } from '../../hooks/useSessions';
 import { createSettingsKeyHref } from '../../tab-routing';
+import { within } from '../../within';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
 import { forgetInstead } from '../quickstart/first-screen/insteadAddress';
 import { readInstead, savedRunInsteadWords } from '../quickstart/first-screen/onePress';
@@ -234,14 +235,15 @@ function ReplayBannerContent({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/sessions/${encodeURIComponent(replaySessionId)}`);
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as { meta?: StoredSessionMeta };
+        const data = await within(async signal => {
+          const res = await fetch(`/sessions/${encodeURIComponent(replaySessionId)}`, { signal });
+          return res.ok ? await res.json() as { meta?: StoredSessionMeta } : null;
+        });
         if (cancelled || !data?.meta) return;
         namedLast = { id: replaySessionId, meta: data.meta };
         setMeta(data.meta);
       } catch {
-        /* A network blip leaves meta as it is, and the line says what it knows. */
+        /* A network blip, or an answer that never comes, leaves meta as it is, and the line says what it knows. */
       } finally {
         if (!cancelled) setAsking(false);
       }

@@ -145,6 +145,8 @@ export declare function siteSkipHtml(target: string): string;
 export declare function siteHeaderHtml(options: {
   page: SiteHeaderPage;
   current?: SiteHeaderTab | null;
+  /** A query every tab's address keeps, such as `replay=<id>` for the saved run the page is on. */
+  keep?: string;
 }): string;
 
 /** How a page takes the header's presses into its own state. */

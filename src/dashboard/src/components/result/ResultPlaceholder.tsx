@@ -84,13 +84,14 @@ export function ResultPlaceholder({ className, titleBox, keys }: {
 
         <div className={styles.scores}>
           <div className={scoreStyles.scores}>
-            <div className={scoreStyles.title}>{SCORES_TITLE}</div>
+            {/* A run no judge scored has no such part: its words come with the scores. */}
+            <div className={scoreStyles.title}><WordShape words={SCORES_TITLE} /></div>
             <p className={scoreStyles.names}>
               {SIDES.map(side => <span key={side}><SideMark side={side} /><span><WordShape words={NAMES_LIKE[side]} /></span></span>)}
             </p>
             <dl className={scoreStyles.rows}>
               {SCORE_LABELS.map(label => <div key={label} className={scoreStyles.row}>
-                <dt>{label}</dt>
+                <dt><WordShape words={label} /></dt>
                 {SIDES.map(side => <dd key={side}><Placeholder className={own.bar} /></dd>)}
               </div>)}
             </dl>

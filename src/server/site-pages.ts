@@ -852,7 +852,9 @@ const mount = "const bar = document.querySelector('.sh-bar'); if (bar) mountSite
 
 function linkedFrameAssets(version: string): string {
   const v = encodeURIComponent(version);
-  return `<link rel="preload" href="/brand/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  // The first drawing waits until the page is read, so a move here from another page shows no empty one between them.
+  return `<link rel="expect" href="#main-content" blocking="render">
+<link rel="preload" href="/brand/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/brand/fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/brand/fonts/fonts.css" rel="stylesheet">
 <link rel="stylesheet" href="/brand/landing.css?v=${v}">

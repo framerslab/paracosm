@@ -7382,7 +7382,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             // TypeDoc toolbar + page title hidden via CSS (kept in DOM so JS doesn't crash)
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',
-              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">${home ? `<script src="/brand/site-pages.js?v=${PARACOSM_VERSION}" defer></script>` : ''}
+              // The first drawing waits until the page is read (see linkedFrameAssets in site-pages.ts).
+              `<link rel="expect" href="#sh-page" blocking="render"><link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">${home ? `<script src="/brand/site-pages.js?v=${PARACOSM_VERSION}" defer></script>` : ''}
 ${siteLookScript('docs')}
 <style>
 @media(max-width:1100px){

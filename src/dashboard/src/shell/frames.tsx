@@ -36,6 +36,7 @@ const FRAMES: Record<string, ReactElement> = {
   quickstart: <RunPlaceholder />,
   'quickstart:twin': <RunPlaceholder section="twin" />,
   sim: <WatchPlaceholder />,
+  'sim:second': <WatchPlaceholder place={1} />,
   'sim:result': <WatchPlaceholder opens="result" />,
   'sim:empty': <EmptyTabPage kind="watch" />,
   'sim:starting': <OnePressWait stage="starting" />,

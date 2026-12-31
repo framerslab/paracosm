@@ -42,6 +42,7 @@ test('the frame follows what the address asks for and whether there is a run', (
   assert.equal(frame('/sim?tab=sim', true), 'sim');
   assert.equal(frame('/sim?tab=sim&replay=abc'), 'sim');
   assert.equal(frame('/sim?tab=sim&replay=abc&watchTurn=end'), 'sim:result');
+  assert.equal(frame('/sim?tab=sim&replay=abc&watchTurn=3&watchPlace=2'), 'sim:second');
   assert.equal(frame('/sim?start=1'), 'sim:starting');
   assert.equal(frame('/sim?start=1&pick=mars-genesis&prompt=%20'), 'sim:starting');
   assert.equal(frame('/sim?start=1&prompt=What%20if%20the%20port%20closed%3F'), 'sim:building');

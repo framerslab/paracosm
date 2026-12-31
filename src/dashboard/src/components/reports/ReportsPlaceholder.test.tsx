@@ -19,7 +19,7 @@ test('the report\'s first screen stands with the words every report has', () => 
     ['report-words', 'report', 'report-title', 'colony-1', 'colony-2']);
   const said = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   assert.match(said, /Result Who led Turns People Tools Sources Details/);
-  for (const word of ['Share', 'Download', 'The judge’s scores, out of 10', 'Play the run']) assert.ok(said.includes(word), `${word}: ${said}`);
+  for (const word of ['Share', 'Download', 'Play the run']) assert.ok(said.includes(word), `${word}: ${said}`);
   assert.doesNotMatch(said, /Leader|wins|No report/, 'a bar stands for each of the run\'s own words');
   assert.doesNotMatch(html, /href=|tabindex="0"/, 'nothing in it can be pressed or reached');
 });

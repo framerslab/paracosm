@@ -24,6 +24,7 @@ test('the page opens with the site header on the asked tab, that tab\'s frame an
   assert.match(html, /<section class="boot-frame" data-boot-frame inert aria-hidden="true"><h2>Make a scenario<\/h2><p>\$& and \$1<\/p><\/section>/);
   assert.match(html, /<link rel="modulepreload" crossorigin href="\/assets\/StudioTab-1\.js"><link rel="modulepreload" crossorigin href="\/assets\/shared-2\.js"><link rel="preload" as="style" crossorigin href="\/assets\/StudioTab-1\.css"><\/head>/);
   assert.doesNotMatch(html, /<!--dashboard:/, 'no place is left unfilled');
+  assert.match(html, new RegExp(`<link rel="expect" href="#${BOOT_ANSWERS_ID}" blocking="render">.*</head>`), 'the first drawing waits for the header and the frame');
 });
 
 test('a tab in the page\'s own script asks for no file, and one without a frame gets its header alone', () => {
@@ -33,6 +34,15 @@ test('a tab in the page\'s own script asks for no file, and one without a frame 
   assert.match(page('/sim?tab=sim'), /<h2>No run yet\.<\/h2>/);
   assert.doesNotMatch(page('/sim?tab=sim', { run: true, answers: {} }), /No run yet/, 'a visitor with a run is never told there is none');
   assert.doesNotMatch(page('/sim?tab=sim', { answers: {} }), /No run yet/, 'nor is one whose address names a run');
+});
+
+test('a saved run stays on the page\'s keys, and the page of no run is marked for a tab that knows of one', () => {
+  const saved = page('/sim?tab=reports&replay=a%2Fb%26c');
+  assert.match(saved, /data-tab="sim"[^>]*href="\/sim\?tab=sim&amp;replay=a%2Fb%26c"/);
+  assert.match(saved, /data-tab="quickstart"[^>]*href="\/sim\?tab=quickstart&amp;replay=a%2Fb%26c"/);
+  assert.match(page('/sim?tab=studio'), /data-tab="sim"[^>]*href="\/sim\?tab=sim"/);
+  assert.match(page('/sim?tab=sim'), /<section class="boot-frame" data-boot-frame="empty" inert/);
+  assert.match(page('/sim?tab=studio'), /<section class="boot-frame" data-boot-frame inert/);
 });
 
 test('the answers stand in the page as data that can close no element', () => {
