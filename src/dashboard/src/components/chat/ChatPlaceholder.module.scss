@@ -33,12 +33,7 @@ $phone: 599.98px;
   margin-block-start: 16px;
 }
 
-// A person's conversation: the head's name and lines, and the field at the foot.
-.head {
-  display: grid;
-  gap: 4px;
-}
-
+// A person's conversation, under its head: the messages' place, and the field at the foot.
 .messages { flex: 1; }
 
 .field {

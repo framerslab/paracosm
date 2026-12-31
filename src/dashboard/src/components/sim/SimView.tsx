@@ -208,8 +208,10 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const followsOnScreen = lastShown.current !== null && lastShown.current.run === shownRun;
   const turnFollows = followsOnScreen && typeof playhead.selected === 'number' && lastShown.current?.position === playhead.selected - 1;
   const verdictFollows = followsOnScreen && atEnd && typeof lastShown.current?.position === 'number';
+  // A render that shows a wait in the run's place put nothing of the run on screen: set where the waits are past.
+  let drawsRun = false;
   useEffect(() => {
-    lastShown.current = { run: shownRun, position: playhead.selected };
+    if (drawsRun) lastShown.current = { run: shownRun, position: playhead.selected };
   });
   const focusTurn = () => {
     setStack(null);
@@ -351,6 +353,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     return <TabLoading tab="SimView" scenarioRetrying={scenarioRetrying} failed={feedFailed} onRetry={retryFeed} />;
   }
   if (start === 'empty' && !replayRequested) return <EmptyTab kind="watch" />;
+  drawsRun = true;
 
   const columnsVisible = hasRoster;
   // A run of one leader, as a fork is: its colony's field stands in the body, which marks itself so its rows keep their height.

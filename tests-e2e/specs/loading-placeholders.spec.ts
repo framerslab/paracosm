@@ -24,9 +24,11 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, type CDPSession, type Page } from '@playwright/test';
+import { openTab } from '../support/frame.js';
 import { openHeldReplay, pageSaysRun } from '../support/held-feed.js';
 import { frame } from '../support/run-frames.js';
 import { sixTurnPairRunFrames } from '../support/six-turn-run.js';
+import { holdReads } from '../support/waiting-screens.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on local servers of their own.');
 
@@ -50,6 +52,8 @@ interface Tick {
   /** Each content box, by name, or null while it is absent or still a placeholder. */
   content: Record<string, Box | null>;
   panel: number | null;
+  /** Whether the panel itself holds a placeholder or a content box: what stands beside it says nothing of it. */
+  held: boolean;
 }
 interface Recording {
   ticks: Tick[];
@@ -162,24 +166,28 @@ function recordTicks(config: { panel: string; content: Record<string, string>; s
     const frames = Array.from(document.querySelectorAll<HTMLElement>('[data-loading-phase]'));
     // A placeholder box counts as shown when the browser draws it, whatever
     // its frame's phase says.
+    const panel = document.querySelector(config.panel);
+    let held = false;
     const placeholders: Record<string, unknown> = {};
     for (const box of Array.from(document.querySelectorAll<HTMLElement>('[data-loading-phase] [data-placeholder-box], [data-loading-phase][data-placeholder-box]'))) {
       if (box.dataset.placeholderBox && box.checkVisibility({ visibilityProperty: true, opacityProperty: true })) {
         placeholders[box.dataset.placeholderBox] = boxOf(box);
+        held ||= panel?.contains(box) === true;
       }
     }
     const content: Record<string, unknown> = {};
     for (const [name, selector] of Object.entries(config.content)) {
       const element = document.querySelector(selector);
       content[name] = element && !element.closest('[data-loading-phase]') ? boxOf(element) : null;
+      held ||= content[name] !== null && panel?.contains(element) === true;
     }
-    const panel = document.querySelector(config.panel);
     ticks.push({
       at: performance.now(),
       phases: frames.map(frame => frame.dataset.loadingPhase ?? ''),
       placeholders,
       content,
       panel: panel ? panel.getBoundingClientRect().height : null,
+      held,
     });
   };
   setInterval(tick, config.step);
@@ -282,8 +290,7 @@ function expectNeverBlank(recording: Recording, view: View, label: string): void
   const { ticks } = recording;
   const open = ticks.filter(tick => tick.panel !== null);
   expect(open.length, `${label}: the panel was recorded`).toBeGreaterThan(0);
-  const holds = (tick: Tick) => Object.keys(tick.placeholders).length > 0 || Object.values(tick.content).some(box => box !== null);
-  expect(open.filter(tick => !holds(tick)).map(tick => Math.round(tick.at)), `${label}: no frame of the panel is blank\n${said(recording)}`).toEqual([]);
+  expect(open.filter(tick => !tick.held).map(tick => Math.round(tick.at)), `${label}: no frame of the panel is blank\n${said(recording)}`).toEqual([]);
   // Once a box holds its content it never goes back to its placeholder.
   for (const name of Object.keys(view.content)) {
     const drawnAt = open.findIndex(tick => tick.content[name] !== null);
@@ -417,6 +424,8 @@ test.describe('a saved run is drawn once, whole', () => {
       const half = Math.floor(frames.length / 2);
       const replay = await openHeldReplay(page, frames.slice(0, half));
       await page.addInitScript(recordSights);
+      // A launch whose page was never opened leaves this mark: a saved run opens on itself all the same.
+      await page.addInitScript(() => { localStorage.setItem('paracosm:launchPending', '1'); });
       try {
         await page.goto(`${SIX_TURN_SERVER}/sim?replay=${encodeURIComponent(id)}&tab=${tab}`);
         const panel = page.locator(`#tabpanel-${tab}`);
@@ -472,6 +481,30 @@ test.describe('a page with no run says so in its first frame', () => {
   }
 });
 
+test('a tab pressed while another still waits begins a wait of its own, with no grey brought over', async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  const release = await holdReads(page, '/scenario', '/admin-config', '/rate-limit', '/api/v1/runs', '/api/v1/runs/aggregate');
+  await page.goto(`${SHARED_RUN_SERVER}/sim`);
+  const greyIn = (panel: string) => page.evaluate(within => Array.from(document.querySelectorAll(`${within} [data-placeholder]`))
+    .some(block => block.getClientRects().length > 0 && Number(getComputedStyle(block).opacity) > 0.02), panel);
+  await expect.poll(() => greyIn('#tabpanel-quickstart'), 'Run waits, and its blocks have come in').toBe(true);
+  // From the first frame that has the Library's blocks to the first in which one can be seen.
+  const unseenFor = page.evaluate(() => new Promise<number>(resolve => {
+    let came: number | null = null;
+    const read = () => {
+      const blocks = Array.from(document.querySelectorAll('#tabpanel-library [data-placeholder]')).filter(block => block.getClientRects().length > 0);
+      if (blocks.length > 0) came ??= performance.now();
+      if (blocks.some(block => Number(getComputedStyle(block).opacity) > 0.02)) resolve(performance.now() - came!);
+      else requestAnimationFrame(read);
+    };
+    requestAnimationFrame(read);
+  }));
+  await openTab(page, 'library');
+  expect(await unseenFor).toBeGreaterThan(250);
+  release();
+  await expect(page.locator(LIBRARY.drawn).first()).toBeVisible({ timeout: 20_000 });
+});
+
 test.describe('a failed load shows a status line and Retry', () => {
   for (const view of [WATCH, REPORTS]) {
     test(`${view.name}: a saved run whose replay fails says so, and Retry loads it`, async ({ page }) => {
@@ -506,6 +539,35 @@ test.describe('a failed load shows a status line and Retry', () => {
       await expect(panel.getByText('The run did not load.', { exact: true })).toHaveCount(0);
     });
   }
+
+  test('watch: a saved run whose stream keeps breaking off settles on the failure, and opens once it comes whole', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(WIDE);
+    const id = await savedRunId(page, SIX_TURN_SERVER);
+    const frames = sixTurnPairRunFrames();
+    let whole = false;
+    let reads = 0;
+    await page.route('**/sessions/*/replay*', async route => {
+      reads += 1;
+      const sent = whole ? [...frames, frame('replay_done', {})] : frames.slice(0, Math.floor(frames.length / 2));
+      await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' }, body: sent.join('') });
+    });
+    await page.addInitScript(recordSights);
+    await page.goto(`${SIX_TURN_SERVER}${WATCH.path.replace('ID', encodeURIComponent(id))}`);
+    const failure = page.locator(WATCH.panel).getByText('The run did not load.', { exact: true });
+    await expect(failure).toBeVisible({ timeout: 30_000 });
+    // The page goes on asking by itself, and says the same meanwhile.
+    const before = reads;
+    await expect.poll(() => reads, { timeout: 20_000 }).toBeGreaterThan(before);
+    await page.waitForTimeout(500);
+    const sights = await sightsOf(page);
+    const said = sights.findIndex(sight => sight.text.includes('The run did not load.'));
+    expect(sights.slice(said).filter(sight => !sight.text.includes('The run did not load.')).map(sight => sight.at), told(sights)).toEqual([]);
+
+    whole = true;
+    await expect(page.locator(WATCH.drawn).first()).toBeVisible({ timeout: 30_000 });
+    await expect(failure).toHaveCount(0);
+  });
 
   test('library: the table view waits on the Library\'s placeholder while the runs are slow, and the whole table replaces it', async ({ page }) => {
     await page.setViewportSize(WIDE);

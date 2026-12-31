@@ -104,17 +104,35 @@ export function FirstWaiting({ line = <AllowanceWaiting /> }: { line?: ReactNode
   );
 }
 
-/** The conversation's place where the address names a person: their name, and the field at the foot. */
+/** The arrow of the key that leads a phone back to the people. */
+export function BackMark() {
+  return (
+    <svg viewBox="0 0 12 20" width="10" height="16" aria-hidden="true" focusable="false">
+      <path d="m10 3-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * The conversation's place where the address names a person: the head with
+ * room for their name, and the field at the foot. A phone shows it alone, so
+ * the head's keys there, whose words are known, stand in it from the start.
+ */
 export function ConversationWaiting() {
   return (
-    <>
-      <div className={`${styles.head} ${own.head}`} data-placeholder-box="chat-person">
-        <div className={styles.heading}><PlaceholderLine width="9em" /></div>
-        <div className={styles.quiet}><PlaceholderLine width="22em" /></div>
+    <div className={styles.conversation}>
+      <div className={styles.head} data-placeholder-box="chat-person">
+        <div className={styles.headRow}>
+          <span className={`${styles.textKey} ${styles.peopleKey}`}><BackMark />{words.PEOPLE}</span>
+          <div className={styles.personName}><PlaceholderLine width="9em" /></div>
+          <span className={`${styles.textKey} ${styles.moreKey}`}>{words.MORE}</span>
+        </div>
+        <p className={styles.quiet}><PlaceholderLine width="min(22em, 100%)" /></p>
+        <p className={styles.quiet}><PlaceholderLine width="14em" /></p>
       </div>
       <div className={own.messages} />
       <Placeholder className={own.field} />
-    </>
+    </div>
   );
 }
 

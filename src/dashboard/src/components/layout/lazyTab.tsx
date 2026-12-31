@@ -191,7 +191,7 @@ export function lazyTab<P extends object, Name extends string>(
       );
     }
 
-    return <TabLoading tab={name} placeholder={placeholder(props)} />;
+    return <TabLoading tab={name} placeholder={placeholder(props)} forCode />;
   }
   LazyTab.displayName = 'Lazy' + name;
   LazyTab.load = async () => {
@@ -220,21 +220,23 @@ function watchPage(): WatchOpens {
  * {@link FEED_FAILURE_HOLD_MS}, or a load still waiting after the stall
  * time, shows a status line and Retry instead. `tab` names the tab's
  * component; `placeholder` is what it shows meanwhile (for a tab that shows a
- * run, the run's page as blocks when unset); `onRetry` asks for the tab's
- * content again (a page reload when unset).
+ * run, the run's page as blocks when unset); `forCode` says it waits for the
+ * tab's module and not for the run; `onRetry` asks for the tab's content again
+ * (a page reload when unset).
  */
-export function TabLoading({ tab, placeholder, scenarioRetrying, failed = false, onRetry }: {
+export function TabLoading({ tab, placeholder, forCode = false, scenarioRetrying, failed = false, onRetry }: {
   tab: string;
   placeholder?: ReactNode;
+  forCode?: boolean;
   scenarioRetrying?: boolean;
   /** The tab's source has failed and is being retried. */
   failed?: boolean;
   onRetry?: () => void;
 }) {
   const [restart, retry] = useRetry(onRetry ?? (() => window.location.reload()));
-  // A saved run that is still coming in has not stalled, however long it is.
+  // A saved run that is still coming in has not stalled, however long it is; a file of code on its way beside it may well have.
   const arrivals = useFeedArrivals();
-  const phase = useLoadingPhase(true, { key: `tab:${tab}`, restart: `${restart}:${arrivals}` });
+  const phase = useLoadingPhase(true, { key: `tab:${tab}`, restart: `${restart}:${forCode ? 0 : arrivals}` });
   const failedFor = useHeldFor(failed, FEED_FAILURE_HOLD_MS);
   const problem = scenarioRetrying ? TAB_SCENARIO_RETRYING : failedFor ? TAB_RUN_FAILED : phase === 'stalled' ? TAB_STALLED : null;
   if (problem) {

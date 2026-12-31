@@ -31,6 +31,8 @@ test('opened on a person, it holds the place of their conversation, which a phon
   assert.match(html, /data-view="conversation"/);
   for (const box of ['chat-people', 'chat-person']) assert.ok(html.includes(`data-placeholder-box="${box}"`), box);
   assert.ok(!wordsOf(html).includes('Who do you want to ask?'));
+  // A phone shows this place alone: the keys of its head are its first words.
+  assert.match(wordsOf(html.slice(html.indexOf('data-placeholder-box="chat-person"'))), /People More/);
   assert.match(renderToStaticMarkup(<ChatPlaceholder />), /data-view="people"/);
 });
 

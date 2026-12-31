@@ -39,7 +39,7 @@ import {
 } from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { PlaceholderFrame, useLoadingPhase, useRetry } from '../shared/Loading';
-import { AllowanceWaiting, ConversationWaiting, FirstWaiting, PeopleWaiting } from './ChatPlaceholder';
+import { AllowanceWaiting, BackMark, ConversationWaiting, FirstWaiting, PeopleWaiting } from './ChatPlaceholder';
 import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
 import { PersonTurns } from './PersonTurns';
 import { AnswerEvents } from './AnswerEvents';
@@ -2028,9 +2028,11 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   const [retries, retryPeople] = useRetry(awaitsSaved ? onRetrySavedRun : retryExample);
   // A run can take long to read on a slow line, so neither read is cut short: the wait is counted, anew for each run and for each Try again.
   const awaitedRun = awaitsSaved ? savedRun : EXAMPLE_RUN;
-  // A saved run that is still coming in has not stalled, however long it is.
+  // A saved run that is still coming in has not stalled, however long it is; the example run's own read may have, beside it.
   const arrivals = useFeedArrivals();
-  const waitedTooLong = useLoadingPhase(peopleAwaited, { key: `chat-people:${awaitedRun}`, restart: `${awaitedRun}:${retries}:${arrivals}` }) === 'stalled';
+  const waitedTooLong = useLoadingPhase(peopleAwaited, {
+    key: `chat-people:${awaitedRun}`, restart: `${awaitedRun}:${retries}:${awaitsSaved ? arrivals : 0}`,
+  }) === 'stalled';
   /** Whether the read is taking too long, which is said with Try again as a failure is. An example run that is in is about to be drawn. */
   const peopleStalled = waitedTooLong && (awaitsSaved || !exampleIn);
   /** Whether the people are being read. A run whose first turn plays, and a read that failed or takes too long, say so instead. */
@@ -2363,9 +2365,7 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
                     setPhoneView('people');
                   }}
                 >
-                  <svg viewBox="0 0 12 20" width="10" height="16" aria-hidden="true" focusable="false">
-                    <path d="m10 3-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
+                  <BackMark />
                   {words.PEOPLE}
                 </button>
                 <h2 className={styles.personName} translate="no">{selected.name}</h2>

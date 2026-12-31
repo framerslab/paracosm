@@ -3,7 +3,8 @@
  * record, and the hour's free messages.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { bootAnswer, earlyFetch } from '../../earlyAnswers';
+import { earlyFetch, takeBootAnswer } from '../../earlyAnswers';
+import { within } from '../../within';
 import type { ChatSourceEvent } from './chatRun';
 
 /** Where the example run's record and the hour's free messages are read. */
@@ -170,7 +171,7 @@ export function useChatAllowance(wanted: boolean): {
   asked: boolean;
   setAllowance: (next: ChatAllowance, refusal?: boolean) => void;
 } {
-  const [page] = useState(() => (wanted ? bootAnswer('/rate-limit') as { chat?: unknown } | null | undefined : undefined));
+  const [page] = useState(() => (wanted ? takeBootAnswer('/rate-limit') as { chat?: unknown } | null | undefined : undefined));
   // An answer with no figures is one too: this server sets no limit, and there is no line to wait for.
   const [allowance, hold] = useState<ChatAllowance | null>(() => (page ? readAllowance(page.chat) : null));
   const [asked, setAsked] = useState(!page);
@@ -186,9 +187,12 @@ export function useChatAllowance(wanted: boolean): {
     if (!wanted || readFor.current === hour) return undefined;
     let left = false;
     let retry: number | undefined;
-    earlyFetch(CHAT_COUNT_ADDRESS)
-      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-      .then((answer: { chat?: unknown } | null) => {
+    within(async signal => {
+      const response = await earlyFetch(CHAT_COUNT_ADDRESS, { signal });
+      if (!response.ok) throw new Error(String(response.status));
+      return await response.json() as { chat?: unknown } | null;
+    })
+      .then(answer => {
         if (left) return;
         setAsked(false);
         const read = readAllowance(answer?.chat);

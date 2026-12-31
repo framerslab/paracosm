@@ -95,7 +95,7 @@ import { markKeyRefused } from './components/settings/refusedKeys';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
 import { PageFoot } from './components/layout/PageFoot';
 import { FEED_FAILURE_HOLD_MS } from './components/layout/lazyTab';
-import { useHeldFor } from './components/shared/Loading';
+import { LoadingPlace, useHeldFor } from './components/shared/Loading';
 import { RunStatusBar } from './components/layout/RunStatusBar';
 import { RunStatusBarPlaceholder } from './components/layout/RunStatusBarPlaceholder';
 import { ToastProvider, useToast } from './components/shared/Toast';
@@ -1270,9 +1270,9 @@ function AppContent() {
   // already connected → SimView falls into the empty Watch state for 2-5s while the server queues + emits the first
   // event. The flag clears in a useEffect once the first event lands
   // OR after a 30s safety timeout so a stuck launch doesn't pin the
-  // spinner forever.
+  // spinner forever. A saved run's page opens on that run, whatever launch the flag was left by.
   const [launching, setLaunching] = useState(() => {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined' || replaySessionId !== null) return false;
     try { return window.localStorage.getItem('paracosm:launchPending') === '1'; }
     catch { return false; }
   });
@@ -2371,6 +2371,7 @@ function AppContent() {
 
   return (
     <BranchesProvider>
+    <LoadingPlace.Provider value={activeTab}>
     <DashboardNavigationContext.Provider value={navigateTab}>
      <RunStartContext.Provider value={showNewRun}>
       <ScenarioContext.Provider value={scenario}>
@@ -2810,7 +2811,7 @@ function AppContent() {
                   liveRunKey={replaySessionId ? null : sse.runKey}
                   savedRunMissing={sse.status === 'replay_not_found'}
                   savedRunRead={sse.replayDone}
-                  savedRunFailed={replayOnScreen !== null && sse.status === 'error'}
+                  savedRunFailed={replayOnScreen !== null && feedFailing}
                   onRetrySavedRun={sse.reconnect}
                   feedRead={sse.feedRead}
                   onChatUsage={handleChatUsage}
@@ -2924,6 +2925,7 @@ function AppContent() {
       </ScenarioContext.Provider>
      </RunStartContext.Provider>
     </DashboardNavigationContext.Provider>
+    </LoadingPlace.Provider>
     </BranchesProvider>
   );
 }

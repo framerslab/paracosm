@@ -12,11 +12,15 @@
  * placeholder.
  *
  * A placeholder that takes another's place (a tab's own, once its code is in;
- * the page's, once the dashboard draws) goes on from where that one stood.
+ * the page's, once the dashboard draws) goes on from where that one stood. A
+ * tab the visitor turns to begins a wait of its own ({@link LoadingPlace}).
  *
  * @module paracosm/dashboard/components/shared/Loading
  */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
+import {
+  createContext, useContext, useEffect, useLayoutEffect, useRef, useState,
+  type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject,
+} from 'react';
 import styles from './Loading.module.scss';
 
 /** How long a load may wait before it counts as stalled. */
@@ -137,28 +141,45 @@ export function useHeldFor(flag: boolean, ms: number): boolean {
   return flag && held;
 }
 
-/** How many blocks stand on the page in view. */
-let standing = 0;
-/** When the last of them went. */
-let lastGoneAt = Number.NEGATIVE_INFINITY;
-/** When the first of them came, or of those that stood until a moment ago. */
-let since = 0;
+/**
+ * Where on the page a wait stands: the tab in view. Blocks go on from those
+ * that stood before them in the same place. A tab that is turned to begins its
+ * own wait, whatever the one before it, which may stay on the page unseen,
+ * still waits for.
+ */
+export const LoadingPlace = createContext('');
+
+/** The blocks of a place: how many stand in view, when the last of them went, and when the first came of those that stand or stood until a moment ago. */
+interface Stand { count: number; goneAt: number; since: number }
+const stands = new Map<string, Stand>();
 /** A block that comes this soon after the last went takes its place. */
 const HANDOFF_MS = 120;
-/** Whether the page's own placeholder (src/server/dashboard-page.ts) was looked for. */
-let bootRead = false;
 
-/** How long blocks have stood here, for one that comes now and goes on from them; 0 where none stands, nor stood until a moment ago. */
-function stoodFor(): number {
-  if (!bootRead) {
-    bootRead = true;
-    if (document.querySelector('[data-boot-frame]')) {
-      lastGoneAt = now();
-      // The page's own blocks came with its first drawing.
-      since = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? lastGoneAt;
-    }
+/** The place the page opened on, while the page's own placeholder (src/server/dashboard-page.ts) still stands in it. */
+let bootPlace: string | null = null;
+
+function standOf(place: string): Stand {
+  const held = stands.get(place);
+  if (held) return held;
+  const stand: Stand = { count: 0, goneAt: Number.NEGATIVE_INFINITY, since: 0 };
+  if (stands.size === 0) {
+    bootPlace = place;
+    // The page's own blocks came with its first drawing.
+    stand.since = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? now();
   }
-  return standing > 0 || now() - lastGoneAt < HANDOFF_MS ? Math.max(0, now() - since) : 0;
+  stands.set(place, stand);
+  return stand;
+}
+
+/** How long blocks have stood in a place, for one that comes now and goes on from them; 0 where none stands, nor stood until a moment ago. */
+function stoodFor(place: string): number {
+  const stand = standOf(place);
+  // The page's own go as the dashboard's first drawing lands, which can be long in the making on a slow phone.
+  if (place === bootPlace) {
+    if (document.querySelector('[data-boot-frame]')) stand.goneAt = now();
+    else bootPlace = null;
+  }
+  return stand.count > 0 || now() - stand.goneAt < HANDOFF_MS ? Math.max(0, now() - stand.since) : 0;
 }
 
 /**
@@ -168,17 +189,21 @@ function stoodFor(): number {
  */
 export function useStands<Box extends Element>(): { ref: RefObject<Box | null>; style: CSSProperties | undefined } {
   const ref = useRef<Box>(null);
-  const [waited] = useState(() => (typeof document === 'undefined' ? null : Math.round(stoodFor())));
+  const inView = useContext(LoadingPlace);
+  // The place it came into, which it keeps when another tab is turned to.
+  const [{ place, waited }] = useState(() => ({ place: inView, waited: typeof document === 'undefined' ? null : Math.round(stoodFor(inView)) }));
   useLayoutEffect(() => {
     // One in a tab out of view is no block anybody sees.
     if (!ref.current?.getClientRects().length) return;
-    if (standing === 0 && now() - lastGoneAt >= HANDOFF_MS) since = now();
-    standing += 1;
+    const stand = standOf(place);
+    // The first of a new wait: one that goes on from others keeps the time they began.
+    if (stand.count === 0 && !waited) stand.since = now();
+    stand.count += 1;
     return () => {
-      standing -= 1;
-      lastGoneAt = now();
+      stand.count -= 1;
+      stand.goneAt = now();
     };
-  }, []);
+  }, [place, waited]);
   // The page the build draws starts at no wait, which is the stylesheet's own.
   return { ref, style: waited === null ? undefined : { '--stood': `${waited}ms` } as CSSProperties };
 }

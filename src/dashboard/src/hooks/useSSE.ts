@@ -415,6 +415,8 @@ const tabHoldsRun = (): boolean => typeof window !== 'undefined' && readTabRun()
 
 /** How many times in a row the stream opened with the tab's run token may fail before the page goes on without it. */
 const TOKEN_STREAM_TRIES = 3;
+/** How many times a saved run's stream may break off before the run reads as failed until it is in. */
+const SAVED_RUN_BREAKS = 3;
 
 export function useSSE(options: UseSSEOptions = {}) {
   const replaySessionId = options.replaySessionId ?? null;
@@ -445,8 +447,11 @@ export function useSSE(options: UseSSEOptions = {}) {
     runKey: null,
     loadedRuns: 1,
   }));
-  /** Whether a page that leaves a saved run goes back to none: what the live feed then says decides. */
-  const leftWithNoRun = () => startsEmpty({ serverHoldsRun, savedRun: false, tabRun: tabHoldsRun(), starting: runStarts() });
+  /**
+   * Whether a page that leaves a saved run goes back to none. The page's word on that is of the moment it was sent, and
+   * a run can have been started elsewhere since: past that moment the live feed says it.
+   */
+  const leftWithNoRun = () => startsEmpty({ serverHoldsRun: bootAnswer('run'), savedRun: false, tabRun: tabHoldsRun(), starting: runStarts() });
   const esRef = useRef<EventStream | null>(null);
   // Dedupe set used by the connection effect. Lifted to a ref so reset()
   // can clear it — otherwise the same events that we just nuked locally
@@ -1069,8 +1074,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       if (replaySessionId) {
         // A saved run is drawn once, whole: its frames wait for the last of them.
         hold.start('whole');
-        // Read again after its stream broke off, it is on its way once this one has opened, and no longer failed.
-        es.addEventListener('open', () => setState(prev => (prev.status === 'error' ? { ...prev, status: 'connecting' } : prev)));
+        // Read again after its stream broke off, it is on its way once this one has opened, and no longer failed. One that
+        // keeps breaking off reads as failed until it is in, so the page does not go from the one to the other for good.
+        es.addEventListener('open', () => {
+          if (attempt < SAVED_RUN_BREAKS) setState(prev => (prev.status === 'error' ? { ...prev, status: 'connecting' } : prev));
+        });
       }
       let connected = false;
       // Every frame goes through the hold, which runs it at once unless a

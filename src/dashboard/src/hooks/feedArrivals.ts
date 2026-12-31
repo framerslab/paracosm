@@ -5,7 +5,8 @@
  * line takes longer than a wait may stand before it counts as stalled
  * (components/shared/Loading.tsx). While its frames keep coming it has not
  * stalled: this count goes up every few seconds that one came in, and the
- * views that wait for the run start their own count over with it.
+ * views that wait for the run start their own count over with it. The last
+ * step comes at or after the last frame, so no view counts from before it.
  *
  * @module paracosm/dashboard/hooks/feedArrivals
  */
@@ -14,19 +15,31 @@ import { useSyncExternalStore } from 'react';
 /** The least time between two steps of the count: a run's frames can come by the thousand. */
 export const ARRIVAL_STEP_MS = 5_000;
 
-/** A count of arrivals and whoever follows it; `now` is the clock it steps by. */
-export function createArrivals(now: () => number = () => performance.now()) {
+/** A count of arrivals and whoever follows it; `now` is the clock it steps by, and `later` runs a step that waits. */
+export function createArrivals(
+  now: () => number = () => performance.now(),
+  later: (step: () => void, ms: number) => void = (step, ms) => { setTimeout(step, ms); },
+) {
   let steps = 0;
   let lastAt = Number.NEGATIVE_INFINITY;
+  let waits = false;
   const listeners = new Set<() => void>();
+  const step = (): void => {
+    waits = false;
+    lastAt = now();
+    steps += 1;
+    for (const listener of [...listeners]) listener();
+  };
   return {
-    /** Something has come in. */
+    /** Something has come in: a step now, or, soon after one, a step when its time is up. */
     note(): void {
-      const at = now();
-      if (at - lastAt < ARRIVAL_STEP_MS) return;
-      lastAt = at;
-      steps += 1;
-      for (const listener of [...listeners]) listener();
+      if (waits) return;
+      const left = lastAt + ARRIVAL_STEP_MS - now();
+      if (left <= 0) step();
+      else {
+        waits = true;
+        later(step, left);
+      }
     },
     count: (): number => steps,
     subscribe(listener: () => void): () => void {
