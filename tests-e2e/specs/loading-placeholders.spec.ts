@@ -109,11 +109,12 @@ const LIBRARY: View = {
   server: SHARED_RUN_SERVER,
   path: '/sim?tab=library',
   panel: '#tabpanel-library',
+  // The tab can turn into a visitor's list or a first visit's examples, so its placeholder holds what both have:
+  // the heading, and the open run beside the runs. Where a first visit's row and verdict land is
+  // library-runs-table.spec.ts's.
   content: {
-    // The four figures on one line, packed as a sentence reads: the line lands in its placeholder's line.
-    stats: '[data-testid="library-stats"]',
-    // The list is the Library's first view: its first row lands in the placeholder's first row.
-    'run-row-1': '#tabpanel-library [data-run-card]',
+    'library-title': '#tabpanel-library h2',
+    'run-panel': '#tabpanel-library [data-testid="library-run-panel"]',
   },
   heightFollowsWords: [],
   drawn: '#tabpanel-library [data-run-card]',
@@ -307,7 +308,7 @@ function expectContentLandsInPlace(recording: Recording, view: View, label: stri
 }
 
 test.describe('loading placeholders at 1440 px', () => {
-  for (const view of [WATCH, REPORTS, LIBRARY]) {
+  for (const view of [WATCH, REPORTS]) {
     test(`${view.name}: on a normal connection no placeholder shows before 400 ms, and none when the content comes first`, async ({ page }) => {
       const recording = await journey(page, view, { throttled: false, strip: `${view.name}-normal-1440` });
       expectDelayRule(recording, view, `${view.name}, normal`);
@@ -318,12 +319,39 @@ test.describe('loading placeholders at 1440 px', () => {
       const recording = await journey(page, view, {
         throttled: true,
         strip: `${view.name}-throttled-1440`,
-        holdData: view === LIBRARY ? url => url.pathname === '/api/v1/runs' || url.pathname === '/api/v1/runs/aggregate' : undefined,
       });
       expectDelayRule(recording, view, `${view.name}, throttled`);
       expectContentLandsInPlace(recording, view, `${view.name}-throttled`);
     });
   }
+});
+
+/** From the tab's first frame to the settled page: its blocks or its content, and never both of two pages or neither. */
+function expectNeverBlank(recording: Recording, view: View, label: string): void {
+  const standing = recording.ticks.filter(tick => tick.panel !== null);
+  expect(standing.length, `${label}: the panel stood\n${said(recording)}`).toBeGreaterThan(0);
+  for (const name of Object.keys(view.content)) {
+    const blank = standing.filter(tick => !tick.placeholders[name] && !tick.content[name]);
+    expect(blank.map(tick => Math.round(tick.at)), `${label}: ${name} has its block or its content in every frame\n${said(recording)}`).toEqual([]);
+  }
+}
+
+test.describe('the Library stands whole from its first frame at 1440 px', () => {
+  test('library: on a normal connection its frame holds from the first frame to the list', async ({ page }) => {
+    const recording = await journey(page, LIBRARY, { throttled: false, strip: 'library-normal-1440' });
+    expectNeverBlank(recording, LIBRARY, 'library, normal');
+  });
+
+  test('library: on a throttled connection the content lands in the placeholder\'s boxes', async ({ page }) => {
+    test.setTimeout(120_000);
+    const recording = await journey(page, LIBRARY, {
+      throttled: true,
+      strip: 'library-throttled-1440',
+      holdData: url => url.pathname === '/api/v1/runs' || url.pathname === '/api/v1/runs/aggregate',
+    });
+    expectNeverBlank(recording, LIBRARY, 'library, throttled');
+    expectContentLandsInPlace(recording, LIBRARY, 'library-throttled');
+  });
 });
 
 test.describe('a failed load shows a status line and Retry', () => {
@@ -361,7 +389,7 @@ test.describe('a failed load shows a status line and Retry', () => {
     });
   }
 
-  test('library: the table view holds a table-shaped placeholder while the runs are slow, and the rows replace it', async ({ page }) => {
+  test('library: the table view waits on the Library\'s placeholder while the runs are slow, and the whole table replaces it', async ({ page }) => {
     await page.setViewportSize(WIDE);
     await page.route(url => url.pathname === '/api/v1/runs', async route => {
       await new Promise(resolve => setTimeout(resolve, 1_500));
@@ -369,10 +397,11 @@ test.describe('a failed load shows a status line and Retry', () => {
     });
     await page.goto(`${SHARED_RUN_SERVER}${LIBRARY.path}&view=table`);
     const panel = page.locator(LIBRARY.panel);
-    const placeholder = panel.locator('[data-testid="library-table-placeholder"]');
+    const placeholder = panel.locator('[data-testid="library-placeholder"]');
     await expect(placeholder).toHaveAttribute('data-loading-phase', 'placeholder', { timeout: 10_000 });
-    // The table's header over six rows drawn at their final height.
-    await expect(placeholder.locator('tbody tr')).toHaveCount(6);
+    // Nothing of the table's page shows before its rows: no header, no search, no figure.
+    await expect(panel.locator('thead')).toHaveCount(0);
+    await expect(panel.getByRole('searchbox')).toHaveCount(0);
     await expect(panel.locator('table tbody tr[data-run-card]').first()).toBeVisible({ timeout: 20_000 });
     await expect(placeholder).toHaveCount(0);
   });

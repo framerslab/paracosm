@@ -394,6 +394,141 @@ test.describe('example runs on a first visit', () => {
   });
 });
 
+/**
+ * A saved replay's frames with both leaders over the same people, one of whom
+ * died under Dietrich Voss, as a run of the engine has them: the fields' key
+ * then names who is alive or dead in one colony only.
+ */
+function overTheSamePeople(frames: string): string {
+  return frames.replace(/^data: (.*)$/gm, (line, json: string) => {
+    if (!json.includes('systems_snapshot')) return line;
+    const event = JSON.parse(json) as { type?: string; leader?: string; data?: { agents?: Array<{ agentId: string; alive: boolean }> } };
+    if (event.type !== 'systems_snapshot' || !event.data?.agents) return line;
+    event.data.agents = event.data.agents.map((agent, index) => ({
+      ...agent, agentId: `crew-${index + 1}`, alive: event.leader === 'Dietrich Voss' && index === 3 ? false : agent.alive,
+    }));
+    return `data: ${JSON.stringify(event)}`;
+  });
+}
+
+test.describe('a first visit opens whole', () => {
+  /** A read held until `release`. */
+  function gate(): { opened: Promise<void>; release: () => void } {
+    let release: () => void = () => undefined;
+    const opened = new Promise<void>(resolve => { release = resolve; });
+    return { opened, release };
+  }
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+
+  type Shown = { list: boolean; examples: boolean };
+  /** Notes from the page's start whether the list's controls, or the first visit's sentence, were ever on it, however shortly. */
+  async function noteWhatShows(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+      const note = { list: false, examples: false };
+      (window as unknown as { __shown: typeof note }).__shown = note;
+      new MutationObserver(() => {
+        const tab = document.querySelector('#tabpanel-library');
+        if (tab?.querySelector('[role="searchbox"], [role="group"][aria-label="View"]')) note.list = true;
+        if (tab?.textContent?.includes('Runs you start on the')) note.examples = true;
+      }).observe(document, { subtree: true, childList: true });
+    });
+  }
+  const shown = (page: Page): Promise<Shown> => page.evaluate(() => (window as unknown as { __shown: Shown }).__shown);
+
+  for (const size of [WIDE, PHONE]) {
+    test(`nothing of either page before the examples are in, and no word or key moves as the colonies land, ${size.width} px`, async ({ page }) => {
+      const examples = gate();
+      const replay = gate();
+      await page.route(url => url.pathname === '/sessions/examples', async route => {
+        await examples.opened;
+        await route.fallback();
+      });
+      await page.route(url => /^\/sessions\/[^/]+\/replay$/.test(url.pathname), async route => {
+        await replay.opened;
+        const answer = await route.fetch();
+        await route.fulfill({ status: answer.status(), contentType: 'text/event-stream', body: overTheSamePeople(await answer.text()) });
+      });
+      await noteWhatShows(page);
+      const listed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/runs');
+      await open(page, EXAMPLES, size, 'dark');
+      await listed;
+
+      // The runs are in and hold none of this visitor's: the page that shows is the examples', which are not in.
+      const waiting = panel(page).getByTestId('library-placeholder');
+      await expect(waiting).toBeVisible();
+      await page.waitForTimeout(600);
+      await expect(waiting).toBeVisible();
+      await expect(panel(page).getByRole('searchbox')).toHaveCount(0);
+      await expect(panel(page).getByText(/^Runs you start on the/)).toHaveCount(0);
+      await expect(panel(page).getByTestId('library-run-panel')).toHaveCount(0);
+      const block = (name: string) => waiting.locator(`[data-placeholder-box="${name}"]`);
+      const names = size === WIDE ? ['run-row-1', 'run-title', 'run-outcome', 'run-keys'] : ['run-row-1'];
+      const blocks = new Map<string, { x: number; y: number }>();
+      for (const name of names) blocks.set(name, await box(block(name)));
+      if (size === PHONE) await expect(block('run-panel')).toBeHidden();
+      await page.screenshot({ path: `test-pictures/library-runs-table/first-visit-waiting-${size.width}-dark.png` });
+
+      examples.release();
+      const run = panel(page).getByTestId('library-run-panel');
+      const row = rows(page).first();
+      await expect(row).toBeVisible();
+      await expect(waiting).toHaveCount(0);
+      const lands = async (name: string, content: Locator) => {
+        const [from, to] = [blocks.get(name)!, await box(content)];
+        expect.soft(Math.abs(to.x - from.x), `${name}: x of its block`).toBeLessThanOrEqual(8);
+        expect.soft(Math.abs(to.y - from.y), `${name}: y of its block`).toBeLessThanOrEqual(8);
+      };
+      await lands('run-row-1', row);
+      if (size === PHONE) await row.click();
+      await expect(run).toBeVisible();
+      const verdict = run.getByTestId('library-run-outcome');
+      const watch = run.getByRole('link', { name: 'Watch', exact: true });
+      if (size === WIDE) {
+        await lands('run-title', run.getByRole('heading', { level: 3 }));
+        await lands('run-outcome', verdict);
+        await lands('run-keys', watch);
+      }
+
+      // The run's words and keys stand over and under its colonies' boxes, in their places from the panel's first frame.
+      await expect(run.getByTestId('library-run-panel-placeholder')).toBeVisible();
+      const field = run.locator('[data-placeholder-box="colony-1"]');
+      const before = { verdict: await box(verdict), watch: await box(watch), colony: await box(field) };
+      expect(before.verdict.y).toBeGreaterThanOrEqual(before.colony.y + before.colony.height);
+      await page.screenshot({ path: `test-pictures/library-runs-table/first-visit-colonies-waiting-${size.width}-dark.png` });
+      replay.release();
+      const colony = run.locator('[data-testid="watch-grid-panel"][data-place="1"]');
+      await expect(colony).toBeVisible();
+      await expect(run.getByTestId('library-run-panel-placeholder')).toHaveCount(0);
+      await expect(run.getByTestId('tile-key')).toContainText('Dead only here');
+      const after = { verdict: await box(verdict), watch: await box(watch), colony: await box(colony) };
+      for (const part of ['verdict', 'watch', 'colony'] as const) {
+        expect.soft(Math.abs(after[part].y - before[part].y), `${part}: y as the colonies land`).toBeLessThanOrEqual(2);
+      }
+      expect.soft(Math.abs(after.colony.height - before.colony.height), 'the colony takes the height kept for it').toBeLessThanOrEqual(2);
+      expect((await shown(page)).list, 'no search field and no view switch showed on a first visit').toBe(false);
+    });
+  }
+
+  test('a visitor with runs sees no example on the way to their list, and the figures land with the rows', async ({ page }) => {
+    await noteWhatShows(page);
+    const list = gate();
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', async route => {
+      await list.opened;
+      await route.fallback();
+    });
+    await open(page, RUNS, WIDE, 'light');
+    await expect(panel(page).getByTestId('library-placeholder')).toBeVisible();
+    await page.waitForTimeout(600);
+    await expect(panel(page).getByRole('searchbox')).toHaveCount(0);
+    list.release();
+    await expect(rows(page).first()).toBeVisible();
+    // The figures were in before the list, so no block stands for them.
+    await expect(figures(page)).toBeVisible();
+    await expect(panel(page).getByRole('searchbox')).toBeVisible();
+    expect((await shown(page)).examples, 'the first visit\'s sentence never showed').toBe(false);
+  });
+});
+
 const figures = (page: Page) => panel(page).getByRole('group', { name: 'Totals for the runs listed' });
 
 test.describe('the figures row, a visitor with runs', () => {
@@ -1177,9 +1312,15 @@ test.describe('sort from the column headers', () => {
     await expect(runsTable(page).getByRole('columnheader', { name: 'Cost' })).toHaveAttribute('aria-sort', 'descending');
   });
 
-  test('feature 1: while the runs load, the outlined header\'s keys take no focus', async ({ page }) => {
-    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', () => new Promise<void>(() => undefined));
+  test('feature 1: while the runs load again, the outlined header\'s keys take no focus', async ({ page }) => {
+    // The list's first read fails and draws the page; its Retry never answers.
+    let reads = 0;
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', route => {
+      reads += 1;
+      return reads === 1 ? route.fulfill({ status: 500, body: '{}' }) : new Promise<void>(() => undefined);
+    });
     await open(page, RUNS, WIDE, 'light', '&view=table');
+    await panel(page).locator('[data-load-problem]').filter({ hasText: 'Your runs did not load.' }).getByRole('button', { name: 'Retry', exact: true }).click();
     const placeholder = panel(page).getByTestId('library-table-placeholder');
     await expect(placeholder.locator('thead button')).toHaveCount(7);
     const focused = await placeholder.locator('thead button').evaluateAll(keys => keys.map(key => {
