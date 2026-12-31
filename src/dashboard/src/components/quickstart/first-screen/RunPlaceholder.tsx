@@ -58,24 +58,24 @@ function SimulationPlaceholder() {
 }
 
 /** The Digital twin tab's heading and lead, over its card's own placeholder. */
-function TwinPlaceholder() {
+function TwinPlaceholder({ example }: { example: boolean }) {
   return (
     <>
       <div className={viewStyles.twinHead}>
         <h1 className={viewStyles.twinHeading} data-text="heading">{TWIN_HEADING}</h1>
         <p className={viewStyles.twinLead} data-text="body">{TWIN_LEAD}</p>
       </div>
-      <TwinCardPlaceholder />
+      <TwinCardPlaceholder example={example} />
     </>
   );
 }
 
-/** The Run tab's placeholder. `section` is the tab the address opens on. */
-export function RunPlaceholder({ section = 'simulation' }: { section?: RunSection }) {
+/** The Run tab's placeholder. `section` is the tab the address opens on; `example` says it names an example for the digital twin. */
+export function RunPlaceholder({ section = 'simulation', example = false }: { section?: RunSection; example?: boolean }) {
   return (
     <div className={viewStyles.view}>
       <RunSectionTabsPlaceholder section={section} />
-      <div className={viewStyles.runPanel}>{section === 'twin' ? <TwinPlaceholder /> : <SimulationPlaceholder />}</div>
+      <div className={viewStyles.runPanel}>{section === 'twin' ? <TwinPlaceholder example={example} /> : <SimulationPlaceholder />}</div>
     </div>
   );
 }

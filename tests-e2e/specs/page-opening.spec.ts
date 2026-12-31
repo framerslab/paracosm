@@ -226,11 +226,11 @@ for (const size of SIZES) {
       expect(moved(record)).toEqual([]);
     });
 
-    test('the digital twin\'s form stands before the page\'s script runs, and its card lands on it', async ({ page }) => {
+    for (const [opened, named] of [['empty', ''], ['on an example', '&twin=product-first-week']] as const) test(`the digital twin's form, ${opened}, stands before the page's script runs, and its card lands on it`, async ({ page }) => {
       await visit(page);
       await page.addInitScript(readFrames);
       const run = await holdEntry(page);
-      await page.goto(`${SITE}/sim?tab=quickstart&make=twin`, { waitUntil: 'commit' });
+      await page.goto(`${SITE}/sim?tab=quickstart&make=twin${named}`, { waitUntil: 'commit' });
       /** Where each group of the form starts and how high it is, by its name. */
       const groups = (within: string) => page.locator(within).evaluate(root => {
         const found: { [name: string]: [top: number, height: number] } = {};
@@ -245,11 +245,11 @@ for (const size of SIZES) {
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const before = await groups('[data-boot-frame]');
       expect(Object.keys(before)).toEqual(['Subject', 'Intervention', 'Run']);
-      await page.screenshot({ path: `${PICTURES}/twin-${size.width}-1-before-script.png` });
+      await page.screenshot({ path: `${PICTURES}/twin${named ? '-example' : ''}-${size.width}-1-before-script.png` });
       await run();
       await expect(page.locator('#run-panel-twin').getByRole('group', { name: 'Subject', exact: true }).getByRole('textbox', { name: 'ID', exact: true })).toBeVisible();
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `${PICTURES}/twin-${size.width}-2-drawn.png` });
+      await page.screenshot({ path: `${PICTURES}/twin${named ? '-example' : ''}-${size.width}-2-drawn.png` });
       const after = await groups('#run-panel-twin');
       for (const [name, box] of Object.entries(before)) {
         for (const side of [0, 1] as const) expect.soft(Math.abs(after[name]![side] - box[side]), `${name}: ${JSON.stringify(box)} became ${JSON.stringify(after[name])}`).toBeLessThanOrEqual(8);

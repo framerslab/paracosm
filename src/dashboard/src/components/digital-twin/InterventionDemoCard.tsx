@@ -60,7 +60,7 @@ import { useEffect, useRef, useState } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { draftString, readDraftObject, writeDraft } from '../quickstart/builder-draft';
 import type { RunSectionLine } from '../quickstart/RunSectionTabs';
-import { TWIN_CARD_ASIDE, TWIN_CARD_COPY, TWIN_CARD_TITLE, TWIN_EXAMPLES } from './twinCardWords';
+import { TWIN_CARD_ASIDE, TWIN_CARD_COPY, TWIN_CARD_TITLE, TWIN_EXAMPLES, TWIN_SCENARIO_PARAM } from './twinCardWords';
 import styles from './InterventionDemoCard.module.scss';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
@@ -297,9 +297,6 @@ const PRESETS: Record<string, Preset> = {
     ], null, 2),
   },
 };
-
-/** The address parameter that names a twin scenario to open the card on. */
-const TWIN_SCENARIO_PARAM = 'twin';
 
 /** The example an address names through its twin scenario, or null when it names none the card holds. */
 function presetFromAddress(): string | null {

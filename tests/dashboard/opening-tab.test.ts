@@ -39,6 +39,8 @@ test('the frame follows what the address asks for and whether there is a run', (
   const frame = (path: string, run = false, known = {}) => openingFrame(at(path), { run, ...known });
   assert.equal(frame('/sim'), 'quickstart');
   assert.equal(frame('/sim?make=twin'), 'quickstart:twin');
+  assert.equal(frame('/sim?tab=quickstart&make=twin&twin=product-first-week'), 'quickstart:twin:example');
+  assert.equal(frame('/sim?twin=product-first-week'), 'quickstart');
   assert.equal(frame('/sim?tab=sim'), 'sim:empty');
   assert.equal(frame('/sim?tab=sim', true), 'sim');
   assert.equal(frame('/sim?tab=sim&replay=abc'), 'sim');
