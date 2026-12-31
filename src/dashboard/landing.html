@@ -21,6 +21,8 @@
 <!-- The look, before first paint: the saved one, otherwise the system's
      (siteLookScript in assets/site-header.js, the same rule on every page). -->
 __SITE_LOOK__
+<!-- The first drawing waits for the header and the title, so a move here from another page shows no empty one between them. -->
+<link rel="expect" href="#lp-title" blocking="render">
 <script>
   // Privacy and Terms are pages of their own (/privacy and /terms). A link to
   // either of this page's old fragments opens its page, before anything is
@@ -45,6 +47,9 @@ __SITE_LOOK__
     document.documentElement.classList.add('js');
   })();
 </script>
+<!-- While the page is read, the keys its scripts work stand in their places
+     (KEYS_SCRIPT of src/server/site-pages.ts, the same line on every page). -->
+<script>(function(r){r.dataset.keys='';document.addEventListener('DOMContentLoaded',function(){r.removeAttribute('data-keys')})})(document.documentElement)</script>
 <link rel="icon" href="/favicon.png" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicons/favicon-32.png">
@@ -53,6 +58,7 @@ __SITE_LOOK__
 <meta property="og:image" content="https://paracosm.agentos.sh/brand/social/paracosm-social-1200x630.png">
 <meta name="twitter:image" content="https://paracosm.agentos.sh/brand/social/paracosm-social-1200x630.png">
 <link rel="preload" href="/brand/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/brand/fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/brand/fonts/fonts.css" rel="stylesheet">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://paracosm.agentos.sh/#software","name":"Paracosm","alternateName":["paracosm","Paracosm AgentOS","Paracosm Simulation Engine"],"description":"Paracosm runs digital twins of people, teams and worlds with AI agents. Change one thing and run each future from the same start. Fork and replay runs. Open source.","applicationCategory":"DeveloperApplication","applicationSubCategory":"Agent Swarm Simulation / Structured World Model","operatingSystem":"Cross-platform","programmingLanguage":"TypeScript","license":"https://opensource.org/licenses/Apache-2.0","url":"https://paracosm.agentos.sh","downloadUrl":"https://www.npmjs.com/package/paracosm","installUrl":"https://www.npmjs.com/package/paracosm","softwareVersion":"__PARACOSM_VERSION__","sameAs":["https://github.com/framerslab/paracosm","https://www.npmjs.com/package/paracosm","https://libraries.io/npm/paracosm"],"author":{"@id":"https://paracosm.agentos.sh/#author"},"creator":{"@id":"https://paracosm.agentos.sh/#author"},"maintainer":{"@id":"https://paracosm.agentos.sh/#author"},"publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"codeRepository":"https://github.com/framerslab/paracosm","runtimePlatform":"Node.js","keywords":"agent swarm, agent swarm simulation, multi-agent simulation, world model, structured world model, LLM world model, digital twin, HEXACO, agent-based modeling, AgentOS, paracosm, deterministic simulation, runtime tool forging, scenario simulation, counterfactual simulation"}
@@ -102,6 +108,8 @@ __SITE_LOOK__
 <link rel="stylesheet" href="/brand/landing.css?v=__PARACOSM_VERSION__">
 <link rel="stylesheet" href="/brand/site-header.css?v=__PARACOSM_VERSION__">
 <link rel="modulepreload" href="/assets/landing-run.js">
+<!-- The saved run the first screen plays, asked for with the page, so its field stands empty no longer than it must. -->
+<link rel="preload" href="/landing-replay.json" as="fetch" crossorigin>
 <script defer src="/brand/landing-replay.js?v=__PARACOSM_VERSION__"></script>
 <script type="module">
   // The one header of every page (assets/site-header.js): the fold, MORE, the look switch and the mark;
@@ -1254,7 +1262,7 @@ window.addEventListener('load', () => {
       padding: '0.5rem 0.8rem',
       cursor: 'pointer',
       color: '#fff',
-      fontFamily: 'JetBrains Mono, SF Mono, Menlo, monospace',
+      fontFamily: 'JetBrains Mono, JetBrains Mono Fallback, SF Mono, Menlo, monospace',
       fontSize: '12px',
       fontWeight: '600',
       letterSpacing: '0.04em',
@@ -1323,7 +1331,7 @@ window.addEventListener('load', () => {
     zoomLabel.setAttribute('aria-atomic', 'true');
     Object.assign(zoomLabel.style, {
       color: '#fff', fontSize: '12px', minWidth: '52px',
-      textAlign: 'center', fontFamily: 'JetBrains Mono, SF Mono, Menlo, monospace',
+      textAlign: 'center', fontFamily: 'JetBrains Mono, JetBrains Mono Fallback, SF Mono, Menlo, monospace',
       letterSpacing: '0.04em',
     });
     zoomLabel.textContent = DEFAULT_ZOOM + '%';

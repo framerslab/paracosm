@@ -6,6 +6,8 @@
 import { carryOnePressWait } from './first-screen/onePress';
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { InterventionDemoCardProps } from '../digital-twin/InterventionDemoCard';
+import { TwinCardPlaceholder } from '../digital-twin/TwinCardPlaceholder';
+import { twinExampleIn } from '../digital-twin/twinCardWords';
 import type { TwinStage } from '../digital-twin/TwinStartBand';
 import { CompareModal } from '../compare/CompareModal';
 import { lazyTab } from '../layout/lazyTab';
@@ -28,7 +30,7 @@ import { markRunLaunchHandoff } from '../../scenario-sync';
 import { keepTabRun, readTabRun, tabRunHeader } from '../../tab-run';
 import { markKeyRefused } from '../settings/refusedKeys';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
-import { atLimitAfter, atLimitReset } from './first-screen/words';
+import { TWIN_HEADING, TWIN_LEAD, atLimitAfter, atLimitReset } from './first-screen/words';
 import styles from './QuickstartView.module.scss';
 
 /**
@@ -38,11 +40,8 @@ import styles from './QuickstartView.module.scss';
 const TwinCard = lazyTab<InterventionDemoCardProps, 'InterventionDemoCard'>(
   () => import('../digital-twin/InterventionDemoCard'),
   'InterventionDemoCard',
+  () => <TwinCardPlaceholder example={twinExampleIn(window.location.search)} />,
 );
-
-/** The Digital twin tab's heading and lead. */
-const TWIN_HEADING = 'Digital twin';
-const TWIN_LEAD = 'Test one change on one person or organisation and read how they respond, turn by turn.';
 
 export interface QuickstartViewProps {
   entry: RunEntry | null;

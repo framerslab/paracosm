@@ -660,21 +660,22 @@ for (const width of [390, 1440]) {
         expect(JSON.parse(await jsonField(page).inputValue()).id).toBe('mars-genesis-copy-2');
       });
 
-      test('a built-in whose file does not load says so, and Try again loads it', async ({ page }) => {
+      test('a built-in whose file does not load says so in its row, and the next press opens it', async ({ page }) => {
         let failing = true;
         await page.route(url => url.pathname === '/scenario/source', route => (failing ? route.fulfill({ status: 500, json: { error: 'down' } }) : route.continue()));
         await page.goto(studio);
-        await expect(startRow(page, 'Mars Genesis')).toContainText('Its figures did not load.');
-        const status = area(page).getByRole('status').filter({ hasText: 'The scenario list did not load.' });
-        await expect(status).toBeVisible();
-        // Blank and Template stand in the page and open all the same.
-        await expect(startRow(page, 'Template')).toContainText('A small scenario that runs as it is');
-        await startRow(page, 'Lunar Outpost').click();
-        await expect(startRow(page, 'Lunar Outpost')).toContainText('Lunar Outpost did not open. Try again.');
-        failing = false;
-        await status.getByRole('button', { name: 'Try again', exact: true }).click();
+        // The rows' words are the page's own: they stand whole whatever the server answers.
         await expect(startRow(page, 'Mars Genesis')).toContainText('100 people · 5 departments · 6 turns');
-        await expect(status).toHaveCount(0);
+        await expect(startRow(page, 'Template')).toContainText('A small scenario that runs as it is');
+        const lunar = startRow(page, 'Lunar Outpost');
+        const { height } = (await lunar.boundingBox())!;
+        await lunar.click();
+        await expect(lunar).toContainText('Lunar Outpost did not open. Try again.');
+        expect((await lunar.boundingBox())!.height, 'the row keeps its height').toBe(height);
+        await expect(area(page).getByRole('status').filter({ hasText: 'Lunar Outpost did not open. Try again.' })).toHaveCount(1);
+        failing = false;
+        await lunar.click();
+        await expect(creator(page).getByRole('heading', { name: 'Lunar Outpost copy', level: 2, exact: true })).toBeVisible();
       });
 
       test('the JSON pane numbers its lines, says where the caret is, formats and copies', async ({ page, context }) => {
@@ -1835,6 +1836,8 @@ for (const width of [390, 1440]) {
         await page.context().setOffline(false);
         // On the start too, the reference is words alone and says when it comes back.
         await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        // The built-ins' files come once the start is up, and those go on opening offline.
+        await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').filter(({ name }) => name.includes('/scenario/source?')).length)).toBeGreaterThanOrEqual(8);
         await page.context().setOffline(true);
         await expect(page.getByText('Opens when you are back online.')).toBeVisible();
         await expect(page.getByRole('link', { name: named, exact: true })).toHaveCount(0);

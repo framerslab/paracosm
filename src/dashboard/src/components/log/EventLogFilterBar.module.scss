@@ -47,6 +47,7 @@
 
 .outlineFind,
 .outlineKey {
+  flex: none;
   block-size: 44px;
   border-radius: 6px;
 }
@@ -62,6 +63,21 @@
   + .outlineKey {
     @media (max-width: 1007px) { display: none; }
   }
+}
+
+// The turns, from and to: two fields with their words between them.
+.outlineTurns.outlineTurns {
+  flex: none;
+  inline-size: 182px;
+  block-size: 44px;
+  border-radius: 6px;
+
+  @media (max-width: 1007px) { display: none; }
+}
+
+// The count stands under the controls on a phone alone; the tab row holds it elsewhere.
+.outlineUnder {
+  @media (min-width: 600px) { display: none; }
 }
 
 // ── Find ──────────────────────────────────────────────────────────────────

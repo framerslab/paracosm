@@ -6,8 +6,10 @@
  */
 import * as React from 'react';
 import type { RunGroupRow } from '../../../../../server/services/run-groups.js';
+import { earlyFetch } from '../../../earlyAnswers';
 import { pageOf, type RunsListFilters } from './useRunsList.js';
 import { rangeInstants } from '../dateRange.js';
+import { runsListPath } from '../libraryReads.js';
 
 /** The grouped list's answer, as the server gives it. */
 export interface RunGroupsAnswer {
@@ -74,7 +76,7 @@ export function useRunGroups(filters: RunsListFilters, version: number): {
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
-    fetch(`/api/v1/runs?${query}`, { signal: ctrl.signal })
+    earlyFetch(runsListPath(query), { signal: ctrl.signal })
       .then(async r => {
         if (r.ok) return r.json();
         // A server that keeps its run history private (the hosted demo's
@@ -87,15 +89,15 @@ export function useRunGroups(filters: RunsListFilters, version: number): {
         throw new Error(`HTTP ${r.status}`);
       })
       .then((data: RunGroupsAnswer) => {
+        if (ctrl.signal.aborted) return;
         setAnswer(data);
         setAnswered(query);
         setLoading(false);
       })
       .catch((err: Error) => {
-        if (err.name !== 'AbortError') {
-          setError(err.message);
-          setLoading(false);
-        }
+        if (ctrl.signal.aborted) return;
+        setError(err.message);
+        setLoading(false);
       });
     return () => ctrl.abort();
   }, [query, version]);

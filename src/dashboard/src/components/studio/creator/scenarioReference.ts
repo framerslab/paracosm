@@ -9,9 +9,9 @@
 import type { FormSection } from './ScenarioForm.js';
 import type { JsonPath } from './jsonLines.js';
 import { startingPreset } from './previewFacts.js';
+import { SCENARIO_REFERENCE } from '../startWords.js';
 
-/** The reference's page. */
-export const SCENARIO_REFERENCE = 'https://github.com/framerslab/paracosm/blob/master/docs/SCENARIO_FILE.md';
+export { SCENARIO_REFERENCE };
 
 /** The anchor of each form section in the reference, as its heading reads it. */
 export const SECTION_ANCHORS: Readonly<Record<FormSection, string>> = {

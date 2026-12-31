@@ -15,6 +15,7 @@
  * @module paracosm/dashboard/quickstart/first-screen/RunSize
  */
 import { useId, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { WordShape } from '../../shared/WordShape';
 import { SectionMark, WarningGlyph } from './marks';
 import { clampSize, stepSize, type SizeMode, type resolveRunSizes } from './runSize.helpers';
 import { useServerFacts } from './useServerFacts';
@@ -84,7 +85,7 @@ export function RunSize({ size, onSize, limits, mode, locked = false }: RunSizeP
         )}
         {unknown && (
           <p className={styles.line} aria-hidden="true">
-            <span className={styles.shape} data-shape>{freeSizeLine({ free, max: bounds.max })}</span>
+            <WordShape words={freeSizeLine({ free, max: bounds.max })} />
           </p>
         )}
       </div>

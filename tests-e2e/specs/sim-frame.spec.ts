@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
-import { ENTRY_SCRIPT, SERVERS, holdScript, lookOf, openTab, routeScenario, scaleText, sectionMenuItem as menuItem } from '../support/frame.js';
+import { ENTRY_SCRIPT, SERVERS, fetchTabsOnPress, holdScript, lookOf, openTab, routeScenario, scaleText, sectionMenuItem as menuItem } from '../support/frame.js';
 import { keepOnlyInBrowser, keptRows, libraryHeading, openRun, runPanel } from '../support/library.js';
 import { FIGURES, measureText, spacingFaults } from '../support/readability.js';
 import {
@@ -81,14 +81,14 @@ test('feature 1: the page’s script did not load', async ({ page }) => {
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });
     await page.goto(SIM);
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Paracosm home' })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Paracosm, home', exact: true })).toBeVisible();
     const failure = page.locator('#boot-failed');
     await expect(failure).toBeVisible();
     await expect(failure).toContainText('This page did not load. Reload to try again.');
     await expect(failure.locator('svg[aria-hidden="true"]')).toBeVisible();
     const reload = failure.getByRole('link', { name: 'Reload', exact: true });
     expect(await reload.evaluate((link: HTMLAnchorElement) => link.href)).toBe(page.url());
-    expect(await measureReadability(page, '.boot-row')).toEqual([]);
+    expect(await measureReadability(page, '.sh-bar')).toEqual([]);
     // The skip link reaches the page's words before the dashboard mounts.
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to the page', exact: true })).toBeFocused();
@@ -1130,6 +1130,7 @@ test('feature 2: Watch your last run again', async ({ page }) => {
 });
 
 test('feature 2: a tab that did not load, and Try again', async ({ page }) => {
+  await fetchTabsOnPress(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
   await expect(start(page)).toBeVisible();
@@ -1162,6 +1163,7 @@ test('feature 2: a tab that did not load, and Try again', async ({ page }) => {
 });
 
 test('a tab whose file a release removed reloads the page once, on that tab', async ({ page }) => {
+  await fetchTabsOnPress(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
   await expect(start(page)).toBeVisible();
@@ -1189,6 +1191,7 @@ test('a tab whose file a release removed reloads the page once, on that tab', as
 });
 
 test('feature 2: a slow tab shows its shapes, offline says so', async ({ page, context }) => {
+  await fetchTabsOnPress(page);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [i, look] of LOOKS.entries()) {
     await page.emulateMedia({ colorScheme: look });
@@ -1367,6 +1370,7 @@ test('pictures', async ({ browser }, info) => {
           extraHTTPHeaders: { 'x-real-ip': `192.0.2.${120 + lookIndex * 2 + widthIndex + info.retry * 4}` },
         });
         const page = await context.newPage();
+        await fetchTabsOnPress(page);
         const capture = async (state: string) => {
           await expect(page.locator('#pcc')).toBeHidden();
           await page.screenshot({
@@ -1399,6 +1403,9 @@ test('pictures', async ({ browser }, info) => {
           await expect(foot.getByRole('button', { name: 'Analytics choices', exact: true })).toBeInViewport({ ratio: 1 });
           await capture('foot');
 
+          // More's menu asked for its first tab's code as it opened for its picture: a page loaded again holds none.
+          await page.reload();
+          await expect(emptyTitle(page, 'No run yet.')).toBeVisible();
           await page.route(tabScripts, route => route.abort());
           await openTab(page, 'reports');
           await expect(page.getByRole('status').filter({ hasText: tabFailure })).toBeVisible();
@@ -1495,6 +1502,7 @@ test('feature 2: the More menu stays in place when the row scrolls', async ({ pa
 });
 
 test('feature 2: a tab whose stylesheet did not load, and Try again', async ({ page }) => {
+  await fetchTabsOnPress(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
   await expect(start(page)).toBeVisible();
@@ -1544,6 +1552,7 @@ test('the run actions menu moves by its arrow keys', async ({ page }) => {
 });
 
 test('feature 2: two tabs that retry while one stylesheet still loads', async ({ page }) => {
+  await fetchTabsOnPress(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
   await expect(start(page)).toBeVisible();

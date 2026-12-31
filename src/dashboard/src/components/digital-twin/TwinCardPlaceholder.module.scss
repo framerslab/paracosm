@@ -1,0 +1,16 @@
+// The block of the digital twin card's placeholder: the examples' row, one key high.
+
+.examples {
+  flex: 1 1 auto;
+  block-size: var(--frame-target-size);
+
+  // A phone's keys take two lines.
+  @media (max-width: 599.98px) {
+    flex: none;
+    block-size: 52px;
+  }
+
+  @media (min-width: 900px) {
+    block-size: 32px;
+  }
+}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { subscribeScenarioUpdates } from '../scenario-sync';
+import { bootAnswer } from '../earlyAnswers';
 import type { ScenarioPreset } from '../../../engine/types.js';
 
 type ScenarioClientLeader = NonNullable<ScenarioPreset['leaders']>[number] & { unit?: string };
@@ -127,10 +128,17 @@ const MARS_FALLBACK: ScenarioClientPayload = {
 const FIRST_RETRY_MS = 2_000;
 const LONGEST_RETRY_MS = 15_000;
 
+/** The scenario the server wrote into the page, where it wrote one. */
+function bootScenario(): ScenarioClientPayload | undefined {
+  const answer = bootAnswer('/scenario') as Partial<ScenarioClientPayload> | null | undefined;
+  return typeof answer?.id === 'string' && Array.isArray(answer.ui?.headerMetrics) ? answer as ScenarioClientPayload : undefined;
+}
+
 /**
- * The active scenario. `scenario` is the Mars Genesis fallback until GET
- * /scenario answers, so the page has something to draw; `ready` is true
- * only while `scenario` is the server's answer. A run must wait for it:
+ * The active scenario. The server writes it into the page, so the first
+ * drawing has it; where it did not, `scenario` is the Mars Genesis fallback
+ * until GET /scenario answers, so the page has something to draw. `ready` is
+ * true only while `scenario` is the server's answer. A run must wait for it:
  * the fallback's leaders and setup values belong to another world, and no
  * part of the page may paint the fallback's name or figures as the
  * scenario's. A failed fetch tries again, with `ready` false, after 2
@@ -139,8 +147,9 @@ const LONGEST_RETRY_MS = 15_000;
  * when that answer is in; a page that comes back online asks at once too.
  */
 export function useScenario() {
-  const [scenario, setScenario] = useState<ScenarioClientPayload>(MARS_FALLBACK);
-  const [ready, setReady] = useState(false);
+  const [boot] = useState(bootScenario);
+  const [scenario, setScenario] = useState<ScenarioClientPayload>(boot ?? MARS_FALLBACK);
+  const [ready, setReady] = useState(boot !== undefined);
   const [failed, setFailed] = useState(false);
   const loadRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
@@ -182,7 +191,7 @@ export function useScenario() {
     const onOnline = () => {
       if (lastFailed) void loadScenario();
     };
-    void loadScenario();
+    if (!boot) void loadScenario();
     const unsubscribe = subscribeScenarioUpdates(window, loadScenario);
     window.addEventListener('online', onOnline);
     return () => {
@@ -192,7 +201,7 @@ export function useScenario() {
       window.removeEventListener('online', onOnline);
       loadRef.current = () => Promise.resolve();
     };
-  }, []);
+  }, [boot]);
 
   const retryNow = useCallback((): Promise<void> => loadRef.current(), []);
 
@@ -226,10 +235,4 @@ export function useScenarioById(scenarioId: string | undefined): ScenarioClientP
   }, [scenarioId]);
 
   return scenario?.id === scenarioId ? scenario : undefined;
-}
-
-/** Older recordings can resolve their own scenario by ID. Never use the current pick. */
-export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorded: ScenarioHeaderMetric[] | undefined) {
-  const own = useScenarioById(recorded ? undefined : scenarioId);
-  return recorded ?? own?.ui.headerMetrics;
 }

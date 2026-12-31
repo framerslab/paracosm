@@ -14,12 +14,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RunProvenance } from '../../../../engine/schema/index.js';
-import { useScenarioContext } from '../../App';
+import { useScenarioContext, useScenarioReady } from '../../App';
 import { sendForgeEvent } from '../../analytics/forgeEvents';
 import { useCitationContext } from '../../hooks/useCitationRegistry';
 import type { GameState } from '../../hooks/useGameState';
 import { TURN_STEP_MS, useRunPlayhead } from '../../hooks/useRunPlayhead';
-import { useRecordedHeaderMetrics, useScenarioById } from '../../hooks/useScenario';
+import { useRunHeaderMetrics, useRunScenario } from '../../hooks/runScenario';
 import type { RunFacts } from '../../hooks/useSSE';
 import { useShareLink } from '../../hooks/useShareLink';
 import { useToolContext } from '../../hooks/useToolRegistry';
@@ -41,7 +41,6 @@ import { RunResultView, type RunResultViewProps } from '../result/RunResultView'
 import { SideMark } from '../result/SideMark';
 import { TurnStage } from '../result/TurnStage';
 import { useRunResult } from '../result/useRunResult';
-import { useReveal } from '../shared/Loading';
 import { ReferencesSection } from '../shared/ReferencesSection';
 import { runCostWords } from '../shared/runCost';
 import { ShareLinkNote } from '../shared/ShareLinkNote';
@@ -131,13 +130,16 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const online = useOnline();
   const narrow = useMediaQuery('(width < 1100px)');
 
-  // The run's own scenario, for its words and its clock; the page's where the run names none.
+  // The run's own scenario, for its words and its clock; the page's where the run names none. A saved run comes with its
+  // scenario (runScenario.ts), which it is read by until the page's own has answered.
   const pageScenario = useScenarioContext();
-  const otherScenario = useScenarioById(runFacts?.scenarioId && runFacts.scenarioId !== pageScenario.id ? runFacts.scenarioId : undefined);
-  const scenario = !runFacts?.scenarioId || runFacts.scenarioId === pageScenario.id ? pageScenario : otherScenario;
+  const pageReady = useScenarioReady();
+  const ofPage = !runFacts?.scenarioId || runFacts.scenarioId === pageScenario.id;
+  const otherScenario = useRunScenario(ofPage && pageReady ? undefined : runFacts?.scenarioId);
+  const scenario = ofPage && pageReady ? pageScenario : otherScenario ?? (ofPage ? pageScenario : undefined);
   const unit = scenario?.labels.timeUnitNoun;
   const clockOfRun = useMemo(() => runClock(runFacts?.scenarioId ?? pageScenario.id, scenario), [runFacts?.scenarioId, pageScenario.id, scenario]);
-  const headers = useRecordedHeaderMetrics(runFacts?.scenarioId, runFacts?.headerMetrics) ?? scenario?.ui.headerMetrics;
+  const headers = useRunHeaderMetrics(runFacts?.scenarioId, runFacts?.headerMetrics) ?? scenario?.ui.headerMetrics;
 
   // The two leaders the report follows. A pair is both of its own; a larger run's first two until others are chosen.
   const { actorIds } = state;
@@ -312,8 +314,6 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     if (!seen) root.scrollTo({ top: 0 });
   };
 
-  // The report fades in over the placeholder when the placeholder showed.
-  const reveal = useReveal('tab:ReportView', hasEvents);
   // The lines draw themselves the first time the report opens on a run, never again as the reader comes back to its end.
   const [draws, setDraws] = useState(true);
   useEffect(() => {
@@ -332,7 +332,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         </div>
       );
     }
-    if (runTabStart({ runDrawn: false, feedRead, online }) === 'loading') return <TabLoading tab="ReportView" scenarioRetrying={scenarioRetrying} failed={feedFailed} onRetry={retryFeed} />;
+    if (runTabStart({ runDrawn: false, feedRead, online, savedRun: replay != null }) === 'loading') return <TabLoading tab="ReportView" scenarioRetrying={scenarioRetrying} failed={feedFailed} onRetry={retryFeed} />;
     return <EmptyTab kind="reports" />;
   }
 
@@ -416,7 +416,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const hasArcs = followed.actorIds.some(id => state.actors[id]?.events.some(event => event.type === 'personality_drift'));
 
   return (
-    <div className={['reports-layout', styles.layout, reveal].filter(Boolean).join(' ')}>
+    <div className={`reports-layout ${styles.layout}`}>
       <ReportSideNav scrollRoot={scroller} sections={sections} />
       <div ref={scroller} className={`reports-content ${styles.scroll}`} role="region" aria-label="Turn-by-turn report" data-report-turn={whole ? 'end' : turn}>
         {again.notice}

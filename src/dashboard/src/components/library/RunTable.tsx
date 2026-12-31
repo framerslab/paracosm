@@ -19,14 +19,15 @@
  * address in the Library, so the row holds a real link at every width: a
  * plain press opens the run in place, as the row does, and a press with a
  * modifier key opens the address in a new tab. The row stays the one stop of
- * the Tab key, beside the table's choose box. While the first rows load,
- * rows of the same layout are drawn as outlines at their final height.
+ * the Tab key, beside the table's choose box. While there are no rows to show
+ * and a read of them is under way (a Retry, the example runs chosen), rows of
+ * the same layout are drawn as outlines at their final height.
  *
  * @module paracosm/dashboard/library/RunTable
  */
 import * as React from 'react';
 import styles from './RunTable.module.scss';
-import { PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading.js';
+import { PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../shared/Loading.js';
 import { AiWritten } from '../shared/AiWritten.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { offlineName } from './offline.js';
@@ -280,8 +281,7 @@ const PLACEHOLDER_CELLS: Array<[className: string, width: string]> = [
 export function RunTable(props: RunTableProps): JSX.Element {
   const { rows, onOpen, openKey = null, loading = false, restart = 0, caption, layout = 'list', label = 'Runs table', sort, onSort, firstKey = null, chosen = [], onChoose } = props;
   const waiting = loading && rows.length === 0;
-  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
-  const reveal = useReveal('library-runs', !waiting);
+  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', stallMs: 0, restart });
   if (waiting) {
     return (
       <PlaceholderFrame phase={phase} className={styles.wrapper} data-layout={layout} data-testid="library-table-placeholder">
@@ -309,7 +309,7 @@ export function RunTable(props: RunTableProps): JSX.Element {
   }
   const picked = new Set(chosen);
   return (
-    <div className={[styles.wrapper, reveal].filter(Boolean).join(' ')} data-layout={layout}
+    <div className={styles.wrapper} data-layout={layout}
       role="region" aria-label={label} tabIndex={0}>
       <table className={styles.table} data-layout={layout}>
         <caption className={styles.caption}>{caption}</caption>

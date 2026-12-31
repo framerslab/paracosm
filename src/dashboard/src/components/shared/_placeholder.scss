@@ -2,16 +2,40 @@
 // tone, well under 4.5 to 1 against the page, so it reads as waiting and
 // never as content. Nothing pulses or shimmers.
 @mixin placeholder-tone {
+  // A system palette (forced colours) would drop the tone, and with it show the unseen words of a loading shape.
+  forced-color-adjust: none;
   background-color: var(--edge-control);
   border-radius: 3px;
   opacity: 0.3;
 }
 
+// How a block comes in: unseen for 300 ms, then softly. Most content lands
+// in that time, and the page then goes from the words it knew to the whole
+// with no grey between. A block that takes another's place goes on from where
+// that one was (`--stood`, set by useStands in Loading.tsx), and under reduced
+// motion a block is there or not there.
+@mixin placeholder-enters {
+  @at-root {
+    @keyframes placeholder-enters { from { opacity: 0; } }
+  }
+
+  animation-name: placeholder-enters;
+  animation-duration: 200ms;
+  animation-timing-function: ease-out;
+  animation-delay: calc(300ms - var(--stood, 0ms));
+  animation-fill-mode: backwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
 // The loading shape of a word: the word drawn over by a bar of its own
 // line, the word itself unseen, so a part keeps the size its words will take.
 @mixin loading-shape {
-  @include placeholder-tone;
   color: transparent;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+  @include placeholder-tone;
+  @include placeholder-enters;
 }

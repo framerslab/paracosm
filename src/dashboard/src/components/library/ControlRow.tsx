@@ -19,9 +19,8 @@ import { RUN_SORT_KEYS, type RunSortKey, type RunSortOrder } from '../../../../s
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { keepTabInside, useDismiss, usePlace } from '../shared/popover';
 import { offlineName } from './offline.js';
+import { EXAMPLES_FILTER } from './libraryReads.js';
 
-/** The scenario filter's last entry: the server's example runs. */
-export const EXAMPLES_FILTER = 'example-runs';
 /** The most a search holds. */
 export const SEARCH_LIMIT = 200;
 

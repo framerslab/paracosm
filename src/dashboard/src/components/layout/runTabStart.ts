@@ -23,13 +23,19 @@ export interface RunTabPage {
   feedRead: boolean;
   /** The browser says it is online. Offline, no answer is coming, so the tab does not wait for one. */
   online: boolean;
+  /**
+   * The address asks for a saved run. There is a run then, so the tab never
+   * says there is none while it has not come: it waits, and a load that fails
+   * says so with its Retry.
+   */
+  savedRun?: boolean;
 }
 
 /**
  * The run's page when there is a run to draw. Otherwise the empty state once
  * the page knows it holds none, and the loading shapes until then.
  */
-export function runTabStart({ runDrawn, feedRead, online }: RunTabPage): RunTabStart {
+export function runTabStart({ runDrawn, feedRead, online, savedRun = false }: RunTabPage): RunTabStart {
   if (runDrawn) return 'run';
-  return feedRead || !online ? 'empty' : 'loading';
+  return feedRead || !online && !savedRun ? 'empty' : 'loading';
 }

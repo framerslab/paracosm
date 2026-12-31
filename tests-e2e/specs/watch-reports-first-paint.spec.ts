@@ -2,7 +2,8 @@
  * Watch and Reports draw the current state from their first paint: the run
  * the page shows, the saved run it replays, or the empty state when it holds
  * none. No page of another run, and no empty state before a run, paints
- * first and is then replaced.
+ * first and is then replaced. A page the server holds no run for shows its
+ * empty state in its first paint.
  *
  * The server is the real one over HTTP (tests-e2e/support/shared-run-server.ts):
  * one finished Mars Genesis pair run of Aria Chen and Dietrich Voss is stored
@@ -13,7 +14,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { frameCount, observeFeed, openHeldFeed } from '../support/held-feed.js';
+import { frameCount, observeFeed, openHeldFeed, pageSaysRun } from '../support/held-feed.js';
 import { pairRunFrames } from '../support/pair-run.js';
 import { forge, frame } from '../support/run-frames.js';
 import { pressStart } from '../support/start-run.js';
@@ -134,6 +135,8 @@ async function expectEmptyFromFirstPaint(context: BrowserContext, leaders: RegEx
   for (const tab of ['sim', 'reports'] as const) {
     const page = await context.newPage();
     await recordPage(page);
+    // The server says so in the page it sends, before the feed has answered.
+    await pageSaysRun(page, false);
     const finishPictures = await captureFrames(page, `${label}-${tab}`);
     try {
       await page.goto(`/sim?tab=${tab}`);
@@ -141,10 +144,8 @@ async function expectEmptyFromFirstPaint(context: BrowserContext, leaders: RegEx
       const paints = await settle(page);
       await finishPictures();
       expect(paints.length, `${label}, ${tab}: states recorded`).toBeGreaterThan(0);
-      const final = paints.at(-1)!;
-      expect(kindOf(final), `${label}, ${tab}: the settled state\n${said(paints)}`).toBe('empty');
-      expect(paints.filter(paint => kindOf(paint) === 'run').map(paint => paint.text),
-        `${label}, ${tab}: no state shows a run's page\n${said(paints)}`).toEqual([]);
+      expect(paints.filter(paint => kindOf(paint) !== 'empty').map(paint => `${kindOf(paint)}: ${paint.text}`),
+        `${label}, ${tab}: every state is the empty one, the first included\n${said(paints)}`).toEqual([]);
       expect(paints.filter(paint => kindOf(paint) === 'empty' && paint.empty !== EMPTY[tab]).map(paint => paint.empty),
         `${label}, ${tab}: the empty state is the tab's own`).toEqual([]);
       if (leaders) {

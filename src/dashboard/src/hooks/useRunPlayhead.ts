@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { createWatchTurnHref, watchPlayFromHref, watchTurnFromHref, type WatchTurn } from '../tab-routing';
 
 /** Playback multipliers for frames already in the buffer. */
@@ -125,8 +125,9 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
 
   // An address that asks to play (`watchPlay=1`) holds its turn until the whole run is in, then plays from it,
   // and the ask leaves the address: a reload from then on holds the turn it reached. A press of a playback key
-  // before then answers the ask instead.
-  useEffect(() => {
+  // before then answers the ask instead. It is answered before the run's first paint, so a run that opens playing
+  // never shows its Play key first.
+  useLayoutEffect(() => {
     if (!current.autoplay || !identity || !runIn || selected === null || selected === 'end') return;
     setCursor(latest => latest.identity === identity && latest.autoplay
       ? { ...latest, autoplay: false, fromAddress: true, mode: 'replay', position: selected, paused: false, reached: 'following' } : latest);

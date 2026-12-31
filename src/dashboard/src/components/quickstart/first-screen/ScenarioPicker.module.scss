@@ -337,6 +337,9 @@ button.prompt {
   }
 }
 
+// The premise's bars end in no ellipsis where they are cut.
+.promptShape { color: transparent; }
+
 .readLabel {
   display: flex;
   align-items: center;

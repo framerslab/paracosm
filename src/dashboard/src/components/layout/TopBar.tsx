@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
-import { createDashboardTabHref, type DashboardTab } from '../../tab-routing';
+import { createDashboardTabHref, DASHBOARD_TABS, type DashboardTab } from '../../tab-routing';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { GITHUB_EVENT, SECTION_EVENT, mountSiteHeader, siteHeaderHtml, type SiteHeaderHandle } from '../../../../../assets/site-header.js';
@@ -13,6 +13,8 @@ import styles from './TopBar.module.scss';
 interface TopBarProps {
   activeTab: DashboardTab;
   onTabChange: (tab: DashboardTab) => void;
+  /** Called as the pointer rests on the key of another tab, or the focus or a press comes to it, ahead of the tab's opening. */
+  onTabNear?: (tab: DashboardTab) => void;
   scenario: ScenarioClientPayload;
   hasEvents: boolean;
   onSave?: () => void;
@@ -69,6 +71,20 @@ export function runActionsAnchor(): HTMLElement | null {
   return document.querySelector<HTMLElement>('#root .sh-more');
 }
 
+/** How long the pointer stays on a key before the page reads ahead for its tab: one that only passes over the header asks the server nothing. */
+const REST_MS = 60;
+
+/**
+ * The place, among its links and keys, of the one that has the focus in the
+ * header the page came with (src/server/dashboard-page.ts); -1 where none has.
+ * This header has the same markup and takes that one's place, so a visitor on
+ * the keyboard goes on from where they were.
+ */
+function reachedKey(): number {
+  const bar = typeof document === 'undefined' ? null : document.querySelector('.boot-shell .sh-bar');
+  return bar ? Array.from(bar.querySelectorAll('a, button')).findIndex(key => key === document.activeElement) : -1;
+}
+
 /**
  * The dashboard's header: the one header of every page (assets/site-header.js),
  * the same markup the server writes into the landing page and the API docs,
@@ -76,7 +92,7 @@ export function runActionsAnchor(): HTMLElement | null {
  * is on screen, or while a saved run's line is minimized or closed.
  */
 export function TopBar({
-  activeTab, onTabChange, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
+  activeTab, onTabChange, onTabNear, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
   onWatchStop, onRunDetails, onEditScenario, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, sharesTwin = false, runExists, canRunAgain = false,
   replayLine,
 }: TopBarProps) {
@@ -84,6 +100,7 @@ export function TopBar({
   const host = useRef<HTMLDivElement>(null);
   const header = useRef<SiteHeaderHandle | null>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [reached] = useState(reachedKey);
   // Write the markup once so tab updates preserve focus.
   const [html] = useState(() => siteHeaderHtml({ page: 'sim', current: activeTab }));
   const latest = useRef({ onTabChange, onHowItWorks, howItWorksOpen, setTheme, chat: scenario.policies.characterChat });
@@ -93,6 +110,7 @@ export function TopBar({
     const bar = host.current?.querySelector<HTMLElement>('.sh-bar');
     if (!bar) return undefined;
     const keyRef = howItWorksKeyRef as MutableRefObject<HTMLElement | null> | undefined;
+    if (reached >= 0) bar.querySelectorAll<HTMLElement>('a, button')[reached]?.focus({ preventScroll: true });
     const handle = mountSiteHeader(bar, {
       onTab: tab => latest.current.onTabChange(tab),
       tabHref: tab => (tab === 'about' ? '/about' : createDashboardTabHref(window.location.href, tab)),
@@ -315,9 +333,24 @@ export function TopBar({
     </div>
   ) : null;
 
+  // The key the pointer rests on, until it has rested there long enough to be going to press it.
+  const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stopResting = () => clearTimeout(resting.current);
+  useEffect(() => stopResting, []);
+  /** Tells the page which tab's key an event came to: a key of the row, or a row of More's menu. */
+  const near = (event: { type: string; target: EventTarget }) => {
+    stopResting();
+    const named = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tab]')?.dataset.tab : undefined;
+    const tab = DASHBOARD_TABS.find(id => id === named);
+    if (tab === undefined || tab === activeTab) return;
+    if (event.type === 'pointerover') resting.current = setTimeout(() => onTabNear?.(tab), REST_MS);
+    else onTabNear?.(tab);
+  };
+
   return (
     <>
-      <div ref={host} className={styles.host} dangerouslySetInnerHTML={{ __html: html }} />
+      <div ref={host} className={styles.host} dangerouslySetInnerHTML={{ __html: html }}
+        onPointerOver={near} onPointerLeave={stopResting} onPointerDown={near} onFocus={near} />
       {slot && runActions ? createPortal(runActions, slot) : null}
     </>
   );

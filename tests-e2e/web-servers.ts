@@ -502,5 +502,14 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
         'site-header-pictures.spec.ts', 'tab-keeps-its-run.spec.ts', 'twin-baseline.spec.ts', 'visitor-keys-and-age.spec.ts',
       ],
     }),
+    // The same server for the spec of how each page opens: its dashboard page
+    // carries the server's answers, as the hosted demo's does.
+    server({
+      name: 'page opening',
+      command: 'PORT=3510 CONSENT_SINK_PORT=3511 npx tsx tests-e2e/support/consent-server.ts',
+      ports: [3510, 3511],
+      specs: ['page-opening.spec.ts'],
+      env: { PARACOSM_PAGE_ANSWERS: 'on' },
+    }),
   ];
 }

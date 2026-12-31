@@ -1,37 +1,118 @@
-// The run bar's placeholder: the bar's own box and padding, one row.
-.barControls {
+@use '../shared/placeholder' as *;
+
+// Nothing here answers a press: the page's own parts take its place.
+.root {
+  pointer-events: none;
+
+  // A key of the bar or at a run's end, in the tone a key has while it cannot be
+  // pressed. Its mark for what has arrived waits with it.
+  .key { color: var(--text-2); }
+  .key > [aria-hidden] + :empty { visibility: hidden; }
+
+  // A word that opens something is underlined; the bar in its place is not.
+  .bare { text-decoration: none; }
+
+  // A phone's row says less over the field, and the stage's own words are a wide window's.
+  .phone { display: none; }
+
+  @media (width < 600px) {
+    .wide { display: none; }
+    .phone { display: flex; }
+  }
+}
+
+.places {
+  display: flex;
+
+  > * {
+    display: flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35em;
+  }
+}
+
+// A colony's field before its people: its own ground (theme/tokens.css), in the
+// row the field takes on the stage. On a phone the run that plays gives it the
+// screen (WatchGridPanels.module.scss).
+.field {
+  grid-row: 3;
+  min-inline-size: 0;
+  background: var(--field-ground);
+
+  @media (width < 600px) { min-block-size: 420px; }
+}
+
+// The key names what every field draws, and a bar stands for what this run's may add.
+.legend > span:nth-child(n + 3) {
+  @include loading-shape;
+
+  > * { visibility: hidden; }
+}
+
+// The colony's way to Visualization at the decision's end: its glyph, and on a phone its words.
+.viz {
+  @media (width >= 600px) { padding-inline: 7px; }
+}
+
+.vizGlyph {
+  inline-size: 18px;
+  block-size: 18px;
+
+  @media (width < 600px) { display: none; }
+}
+
+// The trace's two keys, as tall as they are (Trace.module.scss).
+.evidence {
+  display: flex;
+  gap: 6px;
+  inline-size: 100%;
+}
+
+.references, .toolbox {
+  block-size: 32px;
+
+  @media (width < 900px) { block-size: 44px; }
+}
+
+.references { inline-size: 124px; }
+.toolbox { inline-size: 146px; }
+
+// On a phone a run that plays shows its trace a line at a time, over the bar.
+.strip {
+  display: none;
+  align-items: center;
+  min-block-size: 44px;
+
+  @media (width < 600px) { display: flex; }
+}
+
+.stripLine {
+  inline-size: 70%;
+  block-size: 21px;
+}
+
+// The keys at a run's end, on their one row (VerdictKeys.module.scss).
+.verdictKeys {
   display: flex;
   align-items: center;
-  gap: calc(2 * var(--frame-gap));
-
-  > :last-child { flex: 1 1 auto; }
+  gap: 12px;
+  min-inline-size: 0;
+  overflow: hidden;
 }
 
-// The reason takes two lines of a wide window, and about five of a phone's.
-.why {
-  min-block-size: calc(2 * 1.35 * 20px);
-
-  @media (width < 1100px) { min-block-size: calc(3 * 1.45 * var(--font-read-body)); }
-  @media (width < 600px) { min-block-size: calc(5 * 1.45 * var(--font-read-body)); }
+.verdictKey {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 
-// The figure's own box: its heading, the lines (GapChart.tsx) and the turns under them.
-.chart {
-  display: grid;
-  grid-template-rows: 26px minmax(0, 1fr);
-  gap: 8px;
-  block-size: 254px;
-  font: 600 20px/1.3 var(--sans);
-
-  @media (width < 600px) { block-size: 312px; }
+// A digital twin's page, or a run's of three leaders and more: the ground of its fields alone, as its parts are not a pair's.
+.whole {
+  flex: 1 1 auto;
+  min-block-size: 420px;
+  background: var(--field-ground-n);
 }
-
-.scores {
-  display: grid;
-  grid-template-rows: 26px minmax(0, 1fr);
-  gap: 8px;
-  block-size: 247px;
-  font: 600 20px/1.3 var(--sans);
-}
-
-.field { display: flex; min-block-size: 0; }

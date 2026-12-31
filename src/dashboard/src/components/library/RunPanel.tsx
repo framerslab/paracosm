@@ -37,14 +37,16 @@ import { useVizSnapshots } from '../viz/useVizSnapshots';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import type { RunPlayhead } from '../../hooks/useRunPlayhead';
 import { computeGameState, type GameState } from '../../hooks/useGameState';
-import { useScenarioById } from '../../hooks/useScenario';
+import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
-import { LoadProblem, PlaceholderFrame, Placeholder, useLoadingPhase, useReveal } from '../shared/Loading.js';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../shared/Loading.js';
 import { downloadRunReport } from '../shared/RunReportDownloads';
 import { ReportViewAdapter } from '../reports/ReportViewAdapter.js';
 import { BatchArtifactView } from '../reports/BatchArtifactView.js';
 import type { MetricSpec } from '../viz/kit/index.js';
 import { SwarmPanel } from './SwarmPanel.js';
+import { ColoniesPlaceholder, FIND_FROM, RANK_ROW, RANK_ROWS_SHOWN, RankedPlaceholder, rankedWords } from './ColoniesPlaceholder.js';
+import { useRunScenario } from './hooks/useRunScenario.js';
 import { forgetSavedRun, useSavedRun } from './hooks/useSavedRun.js';
 import { forgetRunArtifact, useRunArtifact } from './hooks/useRunArtifact.js';
 import { SAVED_REPLAYS_A_BROWSER } from '../../../../server/services/run-groups.js';
@@ -69,11 +71,13 @@ export const TWIN_KEYS_NOTE = 'A digital twin’s result and its turns open on W
 export const RUN_FILE_FAILED = 'This run’s file did not load.';
 /** What the panel says when the run's colonies are slow to load. */
 export const RUN_FILE_STALLED = 'This run is taking longer than usual to load.';
+/** What the panel says to a screen reader while a part of the run loads. */
+export const RUN_LOADING = 'Loading the run…';
 /** Where a run is kept, as its panel says it. */
 export const KEPT_ON_SERVER = 'Kept on this server, for this browser.';
 export const KEPT_IN_BROWSER = 'Kept in this browser only. Export it to keep a file.';
 export const REPLAY_LET_GO = `The server keeps the last ${SAVED_REPLAYS_A_BROWSER} replays for a browser, and this run’s replay was let go. Its record and report are here.`;
-/** The same, for a run whose file the server does not keep either: its record is here, its report is not. */
+/** The same, for a run whose file the server does not keep either: its record is here, its report is not. {@link REPLAY_LET_GO} says this and one sentence more. */
 export const REPLAY_AND_FILE_LET_GO = `The server keeps the last ${SAVED_REPLAYS_A_BROWSER} replays for a browser, and this run’s replay was let go.`;
 /** What a leader's part of the panel says when the server holds its record and not its file: no load failed, and Retry would not bring it. */
 export const FILE_NOT_KEPT = 'This leader’s file and report are not kept on this server.';
@@ -539,11 +543,13 @@ const STILL: RunPlayhead = {
  * the first two. On a phone one field stands at a time, behind the leaders'
  * switch.
  */
-function Colonies({ state, runKey, scenarioId, chosen, absent }: {
+function Colonies({ state, runKey, scenarioId, scenario, chosen, absent }: {
   state: GameState;
   runKey: string;
   /** The run's own scenario, whose unit and start its fields count time by. */
   scenarioId?: string;
+  /** That scenario, once read (useRunScenario). */
+  scenario?: ScenarioClientPayload;
   chosen?: readonly string[];
   /** One of two chosen leaders the replay does not hold, and the place they were chosen for. */
   absent?: { place: number; name: string };
@@ -561,7 +567,6 @@ function Colonies({ state, runKey, scenarioId, chosen, absent }: {
   const names = React.useMemo(() => ids.map(id => state.actors[id]?.leader?.name ?? id), [key, state.actors]); // eslint-disable-line react-hooks/exhaustive-deps
   const view = useRunView({ state: shown, slots, run: `${runKey}:${key}`, playhead: STILL, turn: last, paused: true, snapshots, names, embedded: true });
   const [place, setPlace] = React.useState(0);
-  const scenario = useScenarioById(scenarioId);
   const clock = runClock(scenarioId, scenario);
   return (
     <>
@@ -572,6 +577,32 @@ function Colonies({ state, runKey, scenarioId, chosen, absent }: {
       <div className={styles.pinned} data-run-card-pinned>{view.card}</div>
     </>
   );
+}
+
+/** What stands for a run's colonies until they are in: their own grid and boxes, so nothing under them moves when they come. */
+function ColoniesWait({ row, ranks = false, said }: {
+  row: LibraryRow;
+  /** The replay ranks its own leaders, over the colonies. */
+  ranks?: boolean;
+  /** Nothing else in the panel says to a screen reader that the run loads. */
+  said: boolean;
+}) {
+  return (
+    <>
+      {said && <p className="sr-only" role="status">{RUN_LOADING}</p>}
+      <PlaceholderFrame phase="placeholder" data-testid="library-run-panel-placeholder">
+        {ranks && row.leaderCount >= 3 && <RankedPlaceholder count={row.leaderCount} />}
+        <ColoniesPlaceholder names={row.leaders.map(leader => leader.name)} count={row.leaderCount} turns={row.turns} />
+      </PlaceholderFrame>
+    </>
+  );
+}
+
+/** The colonies of the browser's own copy of a run: they wait for the run's scenario alone. */
+function CopyColonies({ state, row }: { state: GameState; row: LibraryRow }) {
+  const { scenario, waiting } = useRunScenario(row.scenarioId, true);
+  if (waiting) return <ColoniesWait row={row} said />;
+  return <Colonies state={state} runKey={row.key} scenarioId={row.scenarioId} scenario={scenario} />;
 }
 
 /** A leader of the ranked list: its record's id, its name and archetype, and its population at the last turn. */
@@ -636,11 +667,6 @@ function actorsNamed(names: readonly string[], state: GameState): Array<string |
 /** What the open run says where none of the leaders chosen in its ranked list is in its replay. */
 export const NO_CHOSEN_COLONY = 'The chosen leaders\u2019 colonies are not in this run\u2019s replay.';
 
-/** The ranked list's row height, from which only the rows in view are drawn. */
-const RANK_ROW = 48;
-/** How many rows the list shows before it scrolls. */
-const RANK_ROWS_SHOWN = 5;
-
 /**
  * A run of three leaders and more: its leaders ranked by their population at
  * the last turn, each with that figure, two of them chosen to stand side by
@@ -675,9 +701,9 @@ function LeadersRanked({ leaders, chosen, single, onChoose }: {
   return (
     <section className={styles.ranked} role="region" aria-label="Leaders, ranked by population at the last turn">
       <div className={styles.rankedHead}>
-        <span>{`${leaders.length.toLocaleString()} leaders, ranked by population at the last turn`}</span>
+        <span>{rankedWords(leaders.length)}</span>
       </div>
-      {leaders.length >= 13 && (
+      {leaders.length >= FIND_FROM && (
         <input type="search" className={styles.find} aria-label="Find a leader" placeholder={'Find a leader\u2026'}
           value={find} onChange={event => setFind(event.target.value)} />
       )}
@@ -725,53 +751,50 @@ function leadersOfState(state: GameState): RankedLeader[] {
 /**
  * A saved replay's colonies, read whole from the session store. A run of
  * three leaders and more that the panel does not rank itself (a saved
- * replay with no record) ranks its leaders here, from the replay.
+ * replay with no record) ranks its leaders here, from the replay. Until the
+ * replay, its scenario and the leaders chosen in the panel are in, their
+ * places are held (ColoniesWait), and then they are drawn once.
  */
-function SavedColonies({ sessionId, scenarioId, alone, runKey, chosenNames, winner }: {
+function SavedColonies({ row, sessionId, alone, chosenNames, leadersWaiting, winner }: {
+  row: LibraryRow;
   sessionId: string;
-  scenarioId?: string;
   /** True where no leader's file under it says the run waits for the connection. */
   alone: boolean;
-  runKey: string;
   /** The leaders the panel's ranked list chose, by name. */
   chosenNames?: readonly string[];
+  /** The records that list ranks are still being read, so which leaders it chose is not known. */
+  leadersWaiting: boolean;
   /** The run's winner, first among equals in the ranking. */
   winner?: string;
 }) {
   const saved = useSavedRun(sessionId);
   const online = useBackOnline(saved.refresh);
   const phone = useMediaQuery('(max-width: 599px)');
-  const waiting = saved.loading && !saved.state;
-  const phase = useLoadingPhase(waiting, { key: 'library-run-panel', restart: saved.attempt });
-  const reveal = useReveal('library-run-panel', Boolean(saved.state));
+  const { scenario, waiting: scenarioWaiting } = useRunScenario(row.scenarioId, Boolean(saved.state));
+  const waiting = !saved.error && (!saved.state || leadersWaiting || scenarioWaiting);
+  const stalled = useLoadingPhase(waiting, { key: 'library-run-panel', restart: saved.attempt }) === 'stalled';
   const ranksHere = Boolean(saved.state) && saved.state!.actorIds.length >= 3 && chosenNames === undefined;
   const leaders = React.useMemo(() => ranksHere && saved.state ? rankLeaders(leadersOfState(saved.state), winner) : [], [ranksHere, saved.state, winner]);
   const [chosen, setChosen] = React.useState<string[] | null>(null);
   const picked = shownLeaders(chosen, leaders, phone);
   if (!online && !saved.state) return alone ? <p className={styles.note} role="status">{OFFLINE_RUN}</p> : null;
-  if (saved.error || (waiting && phase === 'stalled')) {
+  if (saved.error || (!saved.state && stalled)) {
     return <LoadProblem message={saved.error ? RUN_FILE_FAILED : RUN_FILE_STALLED} onRetry={saved.retry} />;
   }
-  if (waiting) {
-    return (
-      <PlaceholderFrame phase={phase} className={styles.gridsPlaceholder} data-testid="library-run-panel-placeholder">
-        <Placeholder box="run-panel-grids" fill />
-      </PlaceholderFrame>
-    );
-  }
-  if (!saved.state) return null;
+  // A replay in hand whose leaders' records hang is drawn without them.
+  if (!saved.state || (waiting && !stalled)) return <ColoniesWait row={row} ranks={chosenNames === undefined} said={alone} />;
   const state = saved.state;
   const found = ranksHere || !chosenNames ? undefined : actorsNamed(chosenNames, state);
   const ids = ranksHere ? picked : found?.filter((id): id is string => id !== undefined);
   // One of two chosen is not in the replay: their place says so, and the other keeps its own.
   const gap = found?.length === 2 && ids?.length === 1 ? found.indexOf(undefined) : -1;
   return (
-    <div className={reveal}>
+    <div>
       {ranksHere && <LeadersRanked leaders={leaders} chosen={picked} single={phone} onChoose={setChosen} />}
       {/* Leaders chosen in the panel's ranked list, none of them in the replay: no other leader's colony stands for them. */}
       {chosenNames && chosenNames.length > 0 && ids?.length === 0
         ? <p className={styles.note}>{chosenNames.length === 1 ? COLONY_NOT_IN_REPLAY : NO_CHOSEN_COLONY}</p>
-        : <Colonies state={state} runKey={runKey} scenarioId={scenarioId} chosen={ids} absent={gap < 0 ? undefined : { place: gap, name: chosenNames![gap]! }} />}
+        : <Colonies state={state} runKey={row.key} scenarioId={row.scenarioId} scenario={scenario} chosen={ids} absent={gap < 0 ? undefined : { place: gap, name: chosenNames![gap]! }} />}
     </div>
   );
 }
@@ -791,26 +814,51 @@ function useBackOnline(refresh: () => void): boolean {
   return online;
 }
 
+/** A large file can still arrive after the panel offers Retry. */
+export function LeaderWait({ runId, attempt, retry }: { runId: string; attempt: number; retry: () => void }) {
+  const phase = useLoadingPhase(true, { key: `library-leader:${runId}:${attempt}`, restart: attempt });
+  if (phase === 'stalled') return <LoadProblem message={RUN_FILE_STALLED} onRetry={retry} />;
+  return (
+    <>
+      <p className="sr-only" role="status">{RUN_LOADING}</p>
+      <PlaceholderFrame phase="placeholder" className={styles.leaderWaits} data-testid="library-run-leader-placeholder">
+        {['38%', '96%', '90%', '72%'].map(width => <PlaceholderLine key={width} width={width} />)}
+      </PlaceholderFrame>
+    </>
+  );
+}
+
+interface LeaderFile {
+  runId: string;
+  artifact: import('../../../../engine/schema/index.js').RunArtifact | null;
+  verdict: Record<string, unknown> | null;
+  waiting: boolean;
+}
+
+/** The report and Export both depend on the file of the leader shown. */
+export function leaderReport(shownRunId: string | undefined, file: LeaderFile | null) {
+  const current = file?.runId === shownRunId ? file : null;
+  const ready = Boolean(current?.artifact);
+  const waiting = shownRunId !== undefined && (!current || current.waiting);
+  return { ready, waiting, words: ready ? REPLAY_LET_GO : REPLAY_AND_FILE_LET_GO };
+}
+
 /** A visitor's own run's leader: its record, its file's report and its swarm. */
-function LeaderDetail({ runId, named, onLoaded, onMissing, onFileGone }: {
+function LeaderDetail({ runId, named, onFile, onMissing }: {
   runId: string;
   /** The leaders' tabs stand over it and name the leader shown. */
   named: boolean;
-  onLoaded: (runId: string, loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
+  onFile: (file: LeaderFile) => void;
   onMissing: () => void;
-  /** Whether the server holds the leader's record and not its file. */
-  onFileGone?: (runId: string, gone: boolean) => void;
 }) {
-  const { record, artifact, verdict, loading, error, status, retry, refresh } = useRunArtifact(runId);
+  const { record, artifact, verdict, loading, error, status, attempt, retry, refresh } = useRunArtifact(runId);
   // The server answered that it keeps the record and not the file: that is no failed read. A file it has and
   // could not read is one (`unreadable`), and says so with Retry.
   const gone = status === 'unavailable' || status === 'missing';
-  React.useEffect(() => { onFileGone?.(runId, gone); }, [runId, gone, onFileGone]);
   const online = useBackOnline(refresh);
-  const reveal = useReveal('library-run-leader', Boolean(artifact && record));
-  React.useEffect(() => {
-    if (artifact) onLoaded(runId, { artifact, verdict: (verdict ?? null) as Record<string, unknown> | null });
-  }, [runId, artifact, verdict, onLoaded]);
+  React.useLayoutEffect(() => {
+    onFile({ runId, artifact: status === 'ok' && record ? artifact : null, verdict: verdict ?? null, waiting: online && loading && !artifact });
+  }, [runId, status, record, artifact, verdict, online, loading, onFile]);
   React.useEffect(() => {
     if (status === 'not_found') onMissing();
   }, [status, onMissing]);
@@ -822,12 +870,12 @@ function LeaderDetail({ runId, named, onLoaded, onMissing, onFileGone }: {
     return out;
   }, [artifact]);
   if (!online && !artifact) return <p className={styles.note} role="status">{OFFLINE_RUN}</p>;
-  if (loading && !artifact) return <p className={styles.note} role="status">Loading the run…</p>;
+  if (loading && !artifact) return <LeaderWait runId={runId} attempt={attempt} retry={retry} />;
   const line = record && (!named || record.actorArchetype)
     ? <p className={styles.leaderLine} data-testid="library-run-leader-line"><LeaderLine record={record} named={named} /></p> : null;
   if (gone) {
     return (
-      <div className={reveal} data-testid="library-run-leader">
+      <div data-testid="library-run-leader">
         {line}
         <p className={styles.note} data-testid="library-run-file-not-kept">{FILE_NOT_KEPT}</p>
       </div>
@@ -836,7 +884,7 @@ function LeaderDetail({ runId, named, onLoaded, onMissing, onFileGone }: {
   if (error && status !== 'ok' && status !== 'not_found') return <LoadProblem message={RUN_FILE_FAILED} onRetry={retry} />;
   if (!artifact || !record) return null;
   return (
-    <div className={reveal} data-testid="library-run-leader">
+    <div data-testid="library-run-leader">
       {line}
       <SwarmPanel artifact={artifact} />
       <section className={styles.report} aria-label="Report">
@@ -854,7 +902,13 @@ function LeaderDetail({ runId, named, onLoaded, onMissing, onFileGone }: {
  * (`failed`) and keeps what was read before; it is read again on Retry and
  * as the connection returns.
  */
-function useBundleLeaders(runKey: string, runIds: readonly string[], on: boolean): { leaders: RankedLeader[] | null; failed: boolean; retry: () => void } {
+function useBundleLeaders(runKey: string, runIds: readonly string[], on: boolean): {
+  leaders: RankedLeader[] | null;
+  failed: boolean;
+  retry: () => void;
+  /** Changes with each Retry, so a loading part starts its count over. */
+  attempt: number;
+} {
   const [members, setMembers] = React.useState<RankedLeader[] | null>(null);
   const [failed, setFailed] = React.useState(false);
   const [attempt, setAttempt] = React.useState(0);
@@ -886,7 +940,7 @@ function useBundleLeaders(runKey: string, runIds: readonly string[], on: boolean
       .catch((err: Error) => { if (err.name !== 'AbortError') setFailed(true); });
     return () => ctrl.abort();
   }, [runKey, ids, on, attempt]);
-  return { leaders: members, failed, retry };
+  return { leaders: members, failed, retry, attempt };
 }
 
 /** One line of the phone's More menu: a key, a link, or the Export files under their group's name. */
@@ -1087,7 +1141,7 @@ export function RunPanel(props: RunPanelProps) {
   const online = useOnline();
   const inactiveId = React.useId();
   const [missing, setMissing] = React.useState(false);
-  const loaded = React.useRef<{ runId: string; artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null } | null>(null);
+  const [file, setFile] = React.useState<LeaderFile | null>(null);
   const reportRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => {
@@ -1114,19 +1168,8 @@ export function RunPanel(props: RunPanelProps) {
   const copyState = React.useMemo(() => (row.kind === 'browser' && keptCopy && !twin ? computeGameState(keptCopy.events, true) : null), [row.kind, keptCopy, twin]);
   // The shown leader while the run holds it; a leader the run no longer lists shows no record, never another's.
   const shownRunId = shownId !== undefined && runIds.includes(shownId) ? shownId : undefined;
-  // Whose file is loaded, and whose record is held without its file: each counts for the leader shown alone, so a
-  // file read for one leader is never exported, nor a missing file said, under another's name.
-  const [readyFor, setReadyFor] = React.useState<string | null>(null);
-  const [goneFor, setGoneFor] = React.useState<string | null>(null);
-  const fileReady = shownRunId !== undefined && readyFor === shownRunId;
-  const fileGone = shownRunId !== undefined && goneFor === shownRunId;
-  const onLoaded = React.useCallback((runId: string, value: { artifact: NonNullable<typeof loaded.current>['artifact']; verdict: Record<string, unknown> | null }) => {
-    loaded.current = { runId, ...value };
-    setReadyFor(runId);
-  }, []);
-  const onFileGone = React.useCallback((runId: string, gone: boolean) => {
-    setGoneFor(now => gone ? runId : now === runId ? null : now);
-  }, []);
+  const report = leaderReport(shownRunId, file);
+  const fileReady = report.ready;
   const chooseLeader = (runId: string) => {
     if (runId !== shownId) setShownId(runId);
   };
@@ -1145,6 +1188,8 @@ export function RunPanel(props: RunPanelProps) {
   const ownCohort = own && runIds.length >= 3;
   const bundle = useBundleLeaders(row.key, runIds, ownCohort);
   const bundleLeaders = bundle.leaders;
+  const leadersWaiting = ownCohort && !bundleLeaders && !bundle.failed;
+  const leadersStalled = useLoadingPhase(leadersWaiting, { restart: bundle.attempt }) === 'stalled';
   const winner = row.outcome.kind === 'ranked' || row.outcome.kind === 'verdict' ? row.outcome.name : undefined;
   const ranked = React.useMemo(() => bundleLeaders ? rankLeaders(bundleLeaders, winner) : [], [bundleLeaders, winner]);
   const [chosenLeaders, setChosenLeaders] = React.useState<string[] | null>(() => props.initialRunId && runIds.includes(props.initialRunId) && runIds.length >= 3 ? [props.initialRunId] : null);
@@ -1178,7 +1223,8 @@ export function RunPanel(props: RunPanelProps) {
   const kept = row.kind === 'example' ? null
     : row.kind === 'browser' ? KEPT_IN_BROWSER
       : row.sessionId ? KEPT_ON_SERVER
-        : copyEntry ? KEPT_IN_BROWSER : fileGone ? REPLAY_AND_FILE_LET_GO : REPLAY_LET_GO;
+        : copyEntry ? KEPT_IN_BROWSER : report.words;
+  const reportUnknown = kept === REPLAY_AND_FILE_LET_GO && report.waiting;
 
   const copyLink = () => {
     sendEvent('library_panel_key', { key: 'copy_link' });
@@ -1252,8 +1298,7 @@ export function RunPanel(props: RunPanelProps) {
     row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and '),
   ].filter(Boolean).join(', ');
   const exportOwn = async (format: 'json' | 'html' | 'pdf') => {
-    const file = loaded.current;
-    if (!file || file.runId !== shownRunId) throw new Error('The run file has not loaded.');
+    if (!file?.artifact || file.runId !== shownRunId) throw new Error('The run file has not loaded.');
     await downloadRunReport(file.artifact, file.artifact.metadata.runId, file.verdict, format);
   };
   // The phone's More menu exports as the Export key's menu does: the file, and a line if it was not made.
@@ -1345,17 +1390,21 @@ export function RunPanel(props: RunPanelProps) {
         </button>}
       </div>
       <p className={styles.facts}>{facts.join(' · ')}</p>
-      {kept && <p className={styles.kept} id={keptId}>{kept}</p>}
+      {kept && <p className={styles.kept} id={keptId}>
+        {reportUnknown ? <>{REPLAY_AND_FILE_LET_GO}{' '}<span className={styles.unread} aria-hidden="true">{REPLAY_LET_GO.slice(REPLAY_AND_FILE_LET_GO.length).trim()}</span></> : kept}
+      </p>}
       {ownCohort && bundleLeaders && (
         <LeadersRanked leaders={ranked} chosen={chosen} single={phone} onChoose={chooseRanked} />
       )}
+      {leadersWaiting && (leadersStalled ? <LoadProblem message={RUN_FILE_STALLED} onRetry={bundle.retry} />
+        : <PlaceholderFrame phase="placeholder"><RankedPlaceholder count={runIds.length} /></PlaceholderFrame>)}
       {/* A replay ranks its own leaders where the records did not load; with none, the failed read says so. */}
       {ownCohort && bundle.failed && !bundleLeaders && !row.sessionId && online && <LoadProblem message={LEADERS_FAILED} onRetry={bundle.retry} />}
       {/* A digital twin has no colony to draw and no verdict to name: its result is on Watch. */}
       {!twin && <>
         <div className={styles.grids}>
-          {row.sessionId ? <SavedColonies sessionId={row.sessionId} scenarioId={row.scenarioId} alone={!(own && shownRunId)} runKey={row.key} chosenNames={chosenNames} winner={winner} />
-            : copyState ? <Colonies state={copyState} runKey={row.key} scenarioId={row.scenarioId} /> : null}
+          {row.sessionId ? <SavedColonies row={row} sessionId={row.sessionId} alone={!(own && shownRunId)} chosenNames={chosenNames} leadersWaiting={leadersWaiting} winner={winner} />
+            : copyState ? <CopyColonies state={copyState} row={row} /> : null}
         </div>
         <p className={styles.outcome} data-testid="library-run-outcome">{outcomeWords(row.outcome)}</p>
       </>}
@@ -1422,7 +1471,7 @@ export function RunPanel(props: RunPanelProps) {
       )}
       {own && shownRunId && (
         <div ref={reportRef} tabIndex={-1} className={styles.reportFocus} data-testid="library-run-record">
-          <LeaderDetail key={shownRunId} runId={shownRunId} named={runIds.length === 2} onLoaded={onLoaded} onMissing={onMissing} onFileGone={onFileGone} />
+          <LeaderDetail key={shownRunId} runId={shownRunId} named={runIds.length === 2} onFile={setFile} onMissing={onMissing} />
         </div>
       )}
       {deleting !== 'no' && (

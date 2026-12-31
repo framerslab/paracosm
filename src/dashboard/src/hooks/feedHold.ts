@@ -1,5 +1,6 @@
 /**
- * The live feed's frames that wait for the page's scenario.
+ * The feed's frames that wait: a live run's for the page's scenario, and a
+ * saved run's for its last one.
  *
  * The page shows a run from the live feed only when the run is in the
  * page's scenario, and every run opens with an `active_scenario` frame that
@@ -13,25 +14,38 @@
  * that arrived later would be. Nothing of the run reaches the page's state
  * before that. Failed scenario requests are retried while the frames wait.
  *
+ * A saved run is over before the page opens it, so the page draws it once,
+ * whole. Drawn as its frames came, a run that ended long ago read "Running",
+ * "Turn 3 is in" and "This run cited no sources" on its way in, and the page
+ * was laid out again for each. So every frame of a saved run waits for the end
+ * of its replay, and they all run in one update of the page.
+ *
  * @module paracosm/dashboard/hooks/feedHold
  */
 
-/** The frames of the live feed that wait, and what lets them through. */
+/** What the frames wait for: the page's own scenario, or the whole of a saved run. */
+export type HoldFor = 'scenario' | 'whole';
+
+/** The frames of the feed that wait, and what lets them through. */
 export interface FeedHold {
   /** True while frames wait. */
   readonly holding: boolean;
-  /** Starts keeping frames: the feed opened a run the page cannot judge yet. */
-  start(): void;
+  /**
+   * Starts keeping frames until what they wait for is here. A hold that keeps
+   * frames already goes on waiting for what it was started for.
+   */
+  start(until: HoldFor): void;
   /**
    * Runs `frame` now when no frame waits. While frames wait it goes behind
    * them, so the page reads the feed in the order the server sent it.
    */
   take(frame: () => void): void;
   /**
-   * Runs the waiting frames in the order they came, and lets later frames
-   * through. A frame that throws is reported and the rest still run.
+   * What the frames wait for is here: runs them in the order they came, and
+   * lets later frames through. A frame that throws is reported and the rest
+   * still run. Frames that wait for something else go on waiting.
    */
-  release(): void;
+  release(here: HoldFor): void;
   /**
    * Forgets the waiting frames and lets later frames through. Their
    * connection has ended, and the next one replays the run from its start.
@@ -42,22 +56,25 @@ export interface FeedHold {
 /** A hold that keeps no frame until `start()` is called. */
 export function createFeedHold(): FeedHold {
   let held: Array<() => void> | null = null;
+  let waitsFor: HoldFor | null = null;
   const hold: FeedHold = {
     get holding() {
       return held !== null;
     },
-    start() {
+    start(until) {
       if (held) return;
       held = [];
+      waitsFor = until;
     },
     take(frame) {
       if (held) held.push(frame);
       else frame();
     },
-    release() {
+    release(here) {
+      if (!held || waitsFor !== here) return;
       const frames = held;
       held = null;
-      if (!frames) return;
+      waitsFor = null;
       for (const frame of frames) {
         try {
           frame();
@@ -68,6 +85,7 @@ export function createFeedHold(): FeedHold {
     },
     drop() {
       held = null;
+      waitsFor = null;
     },
   };
   return hold;

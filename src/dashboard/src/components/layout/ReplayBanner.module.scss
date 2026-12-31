@@ -175,6 +175,9 @@
   cursor: pointer;
 }
 
+// The scenario's place in the line while its name is on its way: a box of its own, which the line's rule does not underline.
+.compactWaits { display: inline-block; }
+
 .compactRow .actions {
   flex: 0 0 auto;
 }

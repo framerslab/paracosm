@@ -8,6 +8,7 @@
  * @module paracosm/dashboard/settings/providers
  */
 import { isTieredProvider, type TieredProvider } from './modelTiers.js';
+import { KEY_PROVIDER_NAMES } from './settingsWords.js';
 
 /** A provider as the server lists it. */
 export interface ListedProvider {
@@ -37,8 +38,6 @@ export function readListedProviders(value: unknown): ListedProvider[] {
 
 /** The two providers whose keys a visitor can give, in the order their rows stand. */
 export const KEY_PROVIDERS: readonly TieredProvider[] = ['openai', 'anthropic'];
-
-const KEY_PROVIDER_NAMES: Readonly<Record<TieredProvider, string>> = { openai: 'OpenAI', anthropic: 'Anthropic' };
 
 /** A provider's name: the server's word for it, and the id of one the server has not named. */
 export function providerLabel(id: string, listed: readonly ListedProvider[] = []): string {

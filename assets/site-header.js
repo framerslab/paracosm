@@ -303,16 +303,18 @@ export function siteSkipHtml(target) {
  * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `privacy`,
  * `terms`, `digital-twin`, `sim`, `docs`, `not-found` or `unsubscribe`; `current` is the
  * dashboard's open tab on /sim. The key of the open tab or page carries the
- * page's mark in the row.
+ * page's mark in the row. `keep` is a query every tab's address keeps, such as
+ * the saved run the dashboard's page is on.
  */
 export function siteHeaderHtml(options) {
   const page = options.page;
   const current = page === 'sim' ? (options.current || 'quickstart') : null;
   const navigation = page === 'sim' || page === 'landing' ? HEADER_WORDS.sections : 'Site';
+  const kept = (tab) => esc(options.keep ? '/sim?tab=' + tab + '&' + options.keep : tabHref(tab));
   const tabs = ROW_TABS.map((tab) => {
     const extra = page === 'landing' && tab === 'quickstart' ? ' data-lp-demo="header"' : '';
     const here = current === tab ? ' aria-current="page"' : '';
-    return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${tabHref(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
+    return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${kept(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
   }).join('');
   // About says when it takes a press (SECTION_EVENT); Docs and Blog are plain links.
   const links = ROW_LINKS.map((link) => {
@@ -452,6 +454,8 @@ export function mountSiteHeader(bar, hooks) {
 
   function measure() {
     frame = 0;
+    // A row that is not laid out has no widths, and every fold would read as fitting: it is measured once it shows.
+    if (!shown(row)) return;
     const before = fold;
     const keysBefore = shownKeys;
     const active = doc.activeElement;

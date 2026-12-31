@@ -487,10 +487,29 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      # Watch, Reports and Library load calmly: no placeholder in the first
-      # 400 ms, a placeholder in the content's own boxes after that, the
-      # content landing within 8 px of it on a throttled connection, and a
-      # status line with Retry when a load fails.
+      # Every page opens whole: the header and the opening tab's own words
+      # stand before any script has run, a press on a tab never shows an
+      # empty body, a tab whose code is late shows its own words at once, and
+      # nothing moves as the tab lands, at 390 and 1440 px.
+      - name: Page opening end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/page-opening.spec.ts --project=chromium-desktop
+
+      # Each tab before its script has run, and once it has drawn.
+      - name: Upload the page opening pictures
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-opening-pictures
+          path: test-pictures/page-opening/
+          if-no-files-found: ignore
+          retention-days: 3
+
+      # Watch, Reports and Library load calmly: what they know and blocks in
+      # the content's own boxes from the first frame, the content landing
+      # within 8 px of them on a throttled connection, and a status line with
+      # Retry when a load fails.
       - name: Loading placeholders end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/loading-placeholders.spec.ts --project=chromium-desktop

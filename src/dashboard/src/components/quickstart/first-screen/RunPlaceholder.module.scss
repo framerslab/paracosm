@@ -1,0 +1,64 @@
+// The Run tab's placeholder: its parts are the tab's own, and these rules
+// choose by width what the tab chooses by its script. A rule that hides one
+// of the tab's own parts names its class twice, so it stands over the part's
+// own rule whichever sheet loads last.
+
+// The tab's underline, which slides under the chosen tab once the row is drawn.
+.chosen { box-shadow: inset 0 calc(-1 * var(--mark-underline)) 0 var(--amber); }
+
+// The bar stands at the view's own foot: its bottom padding is taken back
+// (useHeldBar, StartBand.tsx).
+.bar {
+  --start-lift: -24px;
+
+  @media (max-width: 599.98px) { --start-lift: -20px; }
+}
+
+// Under 768 px the two lines stand over the key.
+.linesOver.linesOver {
+  @media (min-width: 768px) { display: none; }
+}
+
+// The run line stands in the key's row from 600 to 768 px and from 1,440 px.
+.lineInRow {
+  display: none;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+
+  @media (min-width: 600px) and (max-width: 767.98px) { display: block; }
+  @media (min-width: 1440px) { display: block; }
+}
+
+// Two keys leave it no room there under 768 px.
+.lineInRow.afterTwoKeys {
+  @media (max-width: 767.98px) { display: none; }
+}
+
+// From 1,100 to 1,440 px it stands over the two lines, beside the key.
+.besideKey.besideKey {
+  display: none;
+
+  @media (min-width: 1100px) and (max-width: 1439.98px) { display: flex; }
+}
+
+// The two lines have a column of their own on a tablet and from 1,440 px.
+.side.side {
+  display: none;
+
+  @media (min-width: 768px) and (max-width: 1099.98px) { display: flex; }
+  @media (min-width: 1440px) { display: flex; }
+}
+
+// The leaders as two cards from 1,100 px, as one under its switch below.
+.wideLeaders,
+.narrowLeaders {
+  display: contents;
+}
+
+.wideLeaders {
+  @media (max-width: 1099.98px) { display: none; }
+}
+
+.narrowLeaders {
+  @media (min-width: 1100px) { display: none; }
+}

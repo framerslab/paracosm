@@ -49,6 +49,7 @@ import {
   twinLimitAfter,
   twinNoticeAfter,
   twinStarts,
+  CHECKING_FREE_RUNS,
 } from '../quickstart/first-screen/words';
 import type { TwinFailure } from './launchTwin';
 import { TWIN_DEFAULT_TURNS } from './twin-run';
@@ -107,7 +108,8 @@ export function TwinStartBand({ entry, impressions, stage, waitsFor, subject, tu
       state={state === 'limit' ? 'held' : state}
       launch={{ payer: who, size: 1, turns: shownTurns }}
       starts={twinStarts(subject.trim())}
-      waitingWords={state === 'running' ? TWIN_RUNNING : undefined}
+      // Settings that did not load leave the key waiting: it then says for what.
+      waitingWords={state === 'running' ? TWIN_RUNNING : state === 'waiting' && facts.adminConfig.status === 'error' ? CHECKING_FREE_RUNS : undefined}
       describedBy={state === 'limit' ? LIMIT_WORDS_ID : WAITS_FOR_ID}
       keyRef={startKey}
       onPress={onStart}

@@ -84,7 +84,8 @@ import {
 } from '../support/forge-view-pages.js';
 import { DOZENS, DOZENS_A7_UNREADABLE, MAXIMUM, REPORT_ONLY_PAIR, generateCohortRun } from '../support/forge-fixtures.js';
 import { LONG_NAME, pairRunFrames } from '../support/pair-run.js';
-import { framesToSimEvents } from '../support/run-frames.js';
+import { openHeldFeed } from '../support/held-feed.js';
+import { frame, framesToSimEvents } from '../support/run-frames.js';
 import {
   FIGURES, TEXT_SPACING, failures, firstScreen, keyRows, measureGlyphs, measureTargets, measureText, saidOf, settle, spacingFaults, targetFailures,
   wordBoxes,
@@ -995,10 +996,10 @@ test.describe('the stations on the run\'s record', () => {
   test('a re-forge that passes while the trace is open opens the station that decided it', async ({ page, request }) => {
     test.setTimeout(120_000);
     const id = await pairSessionId(request);
-    const replay = await holdReplayAtTurn2(page, id);
+    const run = await liveThroughTurn2(page, request, id);
     await page.setViewportSize(WIDTHS[1]);
     await useLook(page, 'dark');
-    await page.goto(replayUrl(PAIR_SERVER, id, 'sim'));
+    await page.goto(`${PAIR_SERVER}/sim?tab=sim`);
     await lookShown(page, 'dark');
     await openPairHistory(page);
     // Turn 1 holds the first forge of water_ration_index, which did not pass: Request decided it.
@@ -1008,7 +1009,7 @@ test.describe('the stations on the run\'s record', () => {
     await expect(stationKey(trace, 'request')).toHaveAttribute('aria-expanded', 'true');
 
     // The run goes on with the trace open: the second forge passes, and the trace follows it.
-    replay.release();
+    run.release();
     await expect(trace.getByRole('group', { name: 'Attempt 2 of 2', exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(trace.getByText('Passed. The judge approved it.', { exact: true })).toBeVisible();
     await expect(stationKey(trace, 'judge'), 'Judge, which decided the pass, opens').toHaveAttribute('aria-expanded', 'true');
@@ -1512,37 +1513,34 @@ async function rationReforgedWithOtherFields(page: Page, id: string): Promise<vo
   });
 }
 
+/** The feeds of the live runs a test played, closed after it. */
+const liveRuns: Array<{ close: () => void }> = [];
+test.afterEach(() => { for (const feed of liveRuns.splice(0)) feed.close(); });
+
 /**
- * Serves the pair replay through the opening frame of turn 2 so Watch can
- * open All turns before the next forge arrives. `release` serves the whole run
- * on the stream's next connection, which brings the rest as a run that goes
- * on does; the page drops the frames it holds already.
+ * Plays the pair run as this visitor's live one, through the opening frame of
+ * turn 2, so Watch can open All turns before the next forge arrives (a saved
+ * run is drawn once, whole). `release` sends the rest, and that the server
+ * saved the run under `id`.
  */
-async function holdReplayAtTurn2(page: Page, id: string): Promise<{ release: () => void }> {
-  let held = true;
-  await page.route(`**/sessions/${id}/replay**`, async (route) => {
-    if (!held) {
-      await route.continue();
-      return;
+async function liveThroughTurn2(page: Page, request: APIRequestContext, id: string): Promise<{ release: () => void }> {
+  const frames = (await (await request.get(`${PAIR_SERVER}/sessions/${encodeURIComponent(id)}/replay`)).text()).split(/(?<=\n\n)/)
+    .filter(chunk => !/^event: replay_done$/m.test(chunk));
+  const turnOf = (chunk: string): number | null => {
+    const data = /^data: (.*)$/m.exec(chunk)?.[1];
+    if (!data) return null;
+    try {
+      const turn = (JSON.parse(data) as { data?: { turn?: unknown } }).data?.turn;
+      return typeof turn === 'number' ? turn : null;
+    } catch {
+      return null;
     }
-    const response = await route.fetch();
-    const frames = (await response.text()).split(/(?<=\n\n)/);
-    const turnOf = (chunk: string): number | null => {
-      const data = /^data: (.*)$/m.exec(chunk)?.[1];
-      if (!data) return null;
-      try {
-        const turn = (JSON.parse(data) as { data?: { turn?: unknown } }).data?.turn;
-        return typeof turn === 'number' ? turn : null;
-      } catch {
-        return null;
-      }
-    };
-    const cut = frames.findIndex(chunk => turnOf(chunk) === 2);
-    expect(cut, 'the pair run holds a second turn').toBeGreaterThan(0);
-    const body = frames.slice(0, cut + 1).filter(chunk => !/^event: complete$/m.test(chunk)).join('');
-    await route.fulfill({ response, body });
-  });
-  return { release: () => { held = false; } };
+  };
+  const cut = frames.findIndex(chunk => turnOf(chunk) === 2);
+  expect(cut, 'the pair run holds a second turn').toBeGreaterThan(0);
+  const feed = await openHeldFeed(page, [frame('connected', {}), ...frames.slice(0, cut + 1), frame('replay_done', {})]);
+  liveRuns.push(feed);
+  return { release: () => feed.send(...frames.slice(cut + 1), frame('sim_saved', { status: 'saved', id })) };
 }
 
 /** Records the name of every forged tool's dialog the page shows, from before its first script runs. */
@@ -1644,13 +1642,13 @@ test.describe('a link to one tool', () => {
     }
   });
 
-  test('while the replay plays in, the trace offers no link to copy, and offers it once the run is complete', async ({ page, request }) => {
+  test('while a run goes on, the trace offers no link to copy, and offers it once the run is complete and saved', async ({ page, request }) => {
     test.setTimeout(120_000);
     const id = await pairSessionId(request);
-    const replay = await holdReplayAtTurn2(page, id);
+    const run = await liveThroughTurn2(page, request, id);
     await page.setViewportSize(WIDTHS[1]);
     await useLook(page, 'dark');
-    await page.goto(replayUrl(PAIR_SERVER, id, 'sim'));
+    await page.goto(`${PAIR_SERVER}/sim?tab=sim`);
     await lookShown(page, 'dark');
     await openPairHistory(page);
     await pressInspect(inspectKey(page, RATION).first());
@@ -1658,7 +1656,7 @@ test.describe('a link to one tool', () => {
     await expect(trace).toBeVisible();
     // A tool's number is fixed once the run is complete: a link copied before then could name another tool.
     await expect(copyLinkKey(trace)).toHaveCount(0);
-    replay.release();
+    run.release();
     await replayComplete(page, 60_000);
     await expect(copyLinkKey(trace)).toBeVisible();
   });

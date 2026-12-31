@@ -14,12 +14,20 @@
  * README.md when the docs are built, so the two never drift. The README page (docs/api/index.html) shares the docs home's
  * words, so its canonical link names the docs home.
  *
+ * Every page of the reference, those the sitemap leaves out too, then opens
+ * whole (openDocsPage). TypeDoc hides a page's body until its own script has
+ * run and built the side tree, so a visitor sees an empty window first, and
+ * whatever measures the page meanwhile measures nothing. This step takes the
+ * hiding out, writes the side tree into the page, asks for the two fonts
+ * with the page and lets the keys a script works stand from the first frame.
+ *
  * The step fails when a configured page is missing or its markup changes.
  * The served-page test checks metadata for each URL listed in the sitemap.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { inflateSync } from 'node:zlib';
 
 const DOCS_ORIGIN = 'https://paracosm.agentos.sh/docs';
 
@@ -322,11 +330,132 @@ export function rewriteDocsPage(html, page) {
   return out;
 }
 
+/** What TypeDoc's own script (static/main.js) names each kind of the side tree's icons, by its number. */
+const KIND_NAMES = Object.freeze({
+  1: 'Project', 2: 'Module', 4: 'Namespace', 8: 'Enumeration', 16: 'Enumeration Member', 32: 'Variable', 64: 'Function',
+  128: 'Class', 256: 'Interface', 512: 'Constructor', 1024: 'Property', 2048: 'Method', 4096: 'Call Signature',
+  8192: 'Index Signature', 16384: 'Constructor Signature', 32768: 'Parameter', 65536: 'Type Literal', 131072: 'Type Parameter',
+  262144: 'Accessor', 524288: 'Get Signature', 1048576: 'Set Signature', 2097152: 'Type Alias', 4194304: 'Reference', 8388608: 'Document',
+});
+
+/**
+ * The side tree TypeDoc writes to assets/navigation.js: a base64 string of
+ * deflated JSON, a list of `{ text, path, kind, class, icon, children }`.
+ */
+export function docsTree(script) {
+  const packed = script.match(/window\.navigationData\s*=\s*"([^"]+)"/)?.[1];
+  if (!packed) throw new Error('assets/navigation.js: no navigation data for the side tree');
+  return JSON.parse(inflateSync(Buffer.from(packed, 'base64')).toString('utf8'));
+}
+
+/** A name with the places it may break at, where TypeDoc's script puts them. */
+function breakable(name) {
+  return name.split(/(?<=[^A-Z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[_-])(?=[^_-])/).map(text).join('<wbr/>');
+}
+
+/**
+ * The side tree as markup, for the page at `page` whose own `base` leads to
+ * docs/api: the elements and classes TypeDoc's script builds, each branch's
+ * link beside its toggle, not inside it, so no link stands inside another
+ * control. The branches that lead to the page are open and its link is marked.
+ */
+export function docsTreeHtml(nodes, page, base) {
+  const root = base === './' ? '' : base;
+  const holds = node => node.path === page || (node.children ?? []).some(holds);
+  const icon = id => `<use href="${attribute(`${root}assets/icons.svg#icon-${id}`)}"></use>`;
+  const label = (node, extra) => {
+    const kind = node.path ? KIND_NAMES[node.kind] : 'Folder';
+    const glyph = kind ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" class="tsd-kind-icon" aria-label="${kind}">${icon(node.path ? node.icon || node.kind : 'folder')}</svg>` : '';
+    const words = `${glyph}<span>${breakable(node.text)}</span>`;
+    if (!node.path) return `<span>${words}</span>`;
+    const here = node.path === page;
+    const classes = [extra, here ? 'current' : ''].filter(Boolean).join(' ');
+    return `<a href="${attribute(root + node.path)}"${classes ? ` class="${attribute(classes)}"` : ''}${here ? ' aria-current="page"' : ''}>${words}</a>`;
+  };
+  const row = (node, above) => {
+    if (!node.children) return `<li>${label(node, node.class)}</li>`;
+    const key = [...above, node.text];
+    const chevron = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none">${icon('chevronDown')}</svg>`;
+    const branch = (inside, name) => `<details class="${attribute(node.class ? `${node.class} tsd-accordion` : 'tsd-accordion')}"${holds(node) ? ' open' : ''}>` +
+      `<summary class="tsd-accordion-summary" data-key="${attribute(key.join('$'))}"${name}>${chevron}${inside}</summary>` +
+      `<div class="tsd-accordion-details"><ul class="tsd-nested-navigation">${node.children.map(child => row(child, key)).join('')}</ul></div></details>`;
+    if (!node.path) return `<li>${branch(label(node, ''), '')}</li>`;
+    return `<li class="tsd-fixed-accordion-row">${branch('', ` aria-label="${attribute(`Toggle ${node.text}`)}"`)}${label(node, 'tsd-extracted-summary-link')}</li>`;
+  };
+  return nodes.map(node => row(node, [])).join('');
+}
+
+/** The two files every page's words are set in (assets/fonts/), asked for with the page. */
+const FONT_PRELOADS = ['inter-latin-wght-normal', 'jetbrains-mono-latin-wght-normal']
+  .map(name => `<link rel="preload" href="/brand/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`)
+  .join('');
+
+/** KEYS_SCRIPT of src/server/site-pages.ts: the keys a script works stand in their places while the page is read. */
+const KEYS_SCRIPT = "<script>(function(r){r.dataset.keys='';document.addEventListener('DOMContentLoaded',function(){r.removeAttribute('data-keys')})})(document.documentElement)</script>";
+
+/**
+ * Run where the side tree ends, before the page is drawn: each section and
+ * branch takes the state this browser kept for it, which TypeDoc's script
+ * would apply later. The branches that lead to the page stay open and are
+ * kept open, as TypeDoc keeps them, and the tree scrolls to the page's link
+ * where the window does not reach it.
+ */
+const KEPT_STATE_SCRIPT = '<script>(function(d){' +
+  "var name=function(s){return 'tsd-accordion-'+(s.dataset.key||s.textContent.trim().replace(/\\s+/g,'-').toLowerCase())};" +
+  "d.querySelectorAll('details.tsd-accordion').forEach(function(e){var s=e.querySelector('summary'),v=null;if(!s)return;try{v=localStorage.getItem(name(s))}catch(x){}if(v)e.open=v==='true'});" +
+  "var m=d.querySelector('.site-menu'),c=m&&m.querySelector('.tsd-small-nested-navigation .current');if(!c)return;" +
+  "var open=function(e){e.open=true;var s=e.querySelector('summary');if(s)try{localStorage.setItem(name(s),'true')}catch(x){}};" +
+  "if(c.previousElementSibling&&c.previousElementSibling.tagName==='DETAILS')open(c.previousElementSibling);" +
+  "for(var n=c.parentElement;n&&n!==m;n=n.parentElement)if(n.tagName==='DETAILS')open(n);" +
+  "var b=c.getBoundingClientRect();if(b.bottom<0||b.top>=window.innerHeight)m.scrollTop=b.top-d.documentElement.clientHeight/4" +
+  '})(document)</script>';
+
+const OPEN_MARK = '<!-- paracosm:docs-open -->';
+const CHARSET = /<meta charset="utf-8"\s*\/?>/i;
+/** TypeDoc's inline script (layouts/default.tsx): the body hidden, and shown again by its own script or after half a second. */
+const HIDDEN_BODY = /document\.body\.style\.display\s*=\s*"none";\s*setTimeout\(\(\) => window\.app\s*\?\s*app\.showPage\(\)\s*:\s*document\.body\.style\.removeProperty\("display"\),\s*500\);?/;
+const TREE_SCRIPT = /<script async src="[^"]*assets\/navigation\.js" id="tsd-nav-script"><\/script>/;
+const TREE_LIST = /<ul class="tsd-small-nested-navigation" id="tsd-nav-container">\s*<li>[^<]*<\/li>\s*<\/ul>/;
+
+/**
+ * A page of the reference that shows whole in its first frame: its body never
+ * hidden, the fonts asked for with it, the keys its scripts work in their
+ * places and the side tree in the page. The list drops the id TypeDoc's
+ * script looks for, so the tree is not built a second time, and the page asks
+ * for no navigation script. The docs home shows no side tree, so its list is
+ * left empty.
+ */
+export function openDocsPage(html, page, tree) {
+  if (html.includes(OPEN_MARK)) return html;
+  for (const [part, what] of [[CHARSET, 'charset'], [HIDDEN_BODY, 'script that hides the body'], [TREE_SCRIPT, 'navigation script'], [TREE_LIST, 'side tree list']]) {
+    if (!part.test(html)) throw new Error(`${page}: no ${what} where TypeDoc writes it`);
+  }
+  const given = html.match(/<html\b[^>]*\sdata-base="([^"]*)"/)?.[1] ?? './';
+  const base = given.endsWith('/') ? given : `${given}/`;
+  const list = page === 'modules.html' ? '' : docsTreeHtml(tree, page, base);
+  return html
+    .replace(CHARSET, whole => `${whole}${OPEN_MARK}${FONT_PRELOADS}${KEYS_SCRIPT}`)
+    .replace(HIDDEN_BODY, '')
+    .replace(TREE_SCRIPT, '')
+    .replace(TREE_LIST, () => `<ul class="tsd-small-nested-navigation">${list}</ul>${KEPT_STATE_SCRIPT}`);
+}
+
+/** Every page of the built reference, as its path under docs/api. media/ holds files the guides link, not pages TypeDoc wrote. */
+function builtPages(folder) {
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.html'))
+    .map(entry => relative(folder, join(entry.parentPath, entry.name)).split(sep).join('/'))
+    .filter(page => !page.startsWith('media/'));
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const pages = Object.keys(DOCS_PAGES).map(page => {
-    const file = join(root, 'docs', 'api', page);
-    return { file, html: rewriteDocsPage(readFileSync(file, 'utf8'), page) };
+  const folder = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'docs', 'api');
+  const tree = docsTree(readFileSync(join(folder, 'assets', 'navigation.js'), 'utf8'));
+  // The pages with words of their own are read whether TypeDoc wrote them or not, so a missing one stops the build.
+  const pages = [...new Set([...Object.keys(DOCS_PAGES), ...builtPages(folder)])].map(page => {
+    const file = join(folder, page);
+    const written = readFileSync(file, 'utf8');
+    return { file, html: openDocsPage(page in DOCS_PAGES ? rewriteDocsPage(written, page) : written, page, tree) };
   });
   for (const { file, html } of pages) writeFileSync(file, html);
 }

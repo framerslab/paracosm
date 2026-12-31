@@ -39,6 +39,8 @@ export interface RunView {
   arriving: boolean;
   /** How many lines the turn on screen has in all, those still to come included. */
   ofTurn: number;
+  /** How many lines the whole run has, every turn's included. */
+  ofRun: number;
   /** The line a phone's strip shows while the turn plays; undefined without the strip, and on a turn with no lines. */
   stripLine: TraceLine | undefined;
   lit: ReadonlySet<string>;
@@ -285,5 +287,5 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   // Marked, so the focus view, which sets everything else in the tab aside, keeps it.
   if (watch) card = createPortal(<div data-trace-sheet="">{card}</div>, watch);
 
-  return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), ofTurn: ofTurn.length, stripLine, lit, point, pinLine, fieldOf, crowd, anyRejected, card };
+  return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), ofTurn: ofTurn.length, ofRun: all.length, stripLine, lit, point, pinLine, fieldOf, crowd, anyRejected, card };
 }

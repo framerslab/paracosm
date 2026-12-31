@@ -7,6 +7,7 @@
  * @module paracosm/dashboard/studio/creator/scenarioServer
  */
 
+import { earlyFetch } from '../../../earlyAnswers.js';
 import type { KeptScenario } from './creatorStore.js';
 import { GROUNDED_ELSEWHERE } from './grounding.js';
 import { modelCallFields } from '../../../hooks/useLastLaunchConfig.js';
@@ -126,16 +127,26 @@ export function keptFromServer(o: {
   };
 }
 
+/** What GET /scenarios/mine answers: whether this browser has a visitor of its own, how many drafts it may keep, and its scenarios. */
+export interface MineAnswer { visitor: boolean; limit: number; rows: MineRow[] }
+
+/** The answer's body, checked; null for one that is no answer. */
+export function mineOf(body: unknown): MineAnswer | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const { scenarios, visitor, limit } = body as { scenarios?: unknown; visitor?: unknown; limit?: unknown };
+  if (!Array.isArray(scenarios) && visitor !== false) return null;
+  const rows = Array.isArray(scenarios)
+    ? scenarios.filter((row): row is MineRow => typeof row === 'object' && row !== null && typeof (row as MineRow).id === 'string')
+    : [];
+  if (Array.isArray(scenarios) && scenarios.length && !rows.length) return null;
+  return { visitor: visitor === true, limit: numberOf(limit) ?? 10, rows };
+}
+
 /** The visitor's own scenarios on the server, or null when the list did not load. */
-export async function readMine(signal?: AbortSignal): Promise<{ visitor: boolean; limit: number; rows: MineRow[] } | null> {
+export async function readMine(signal?: AbortSignal): Promise<MineAnswer | null> {
   try {
-    const res = await fetch('/scenarios/mine', { signal });
-    if (!res.ok) return null;
-    const body = await bodyOf(res);
-    const rows = Array.isArray(body.scenarios)
-      ? body.scenarios.filter((row): row is MineRow => typeof row === 'object' && row !== null && typeof (row as MineRow).id === 'string')
-      : [];
-    return { visitor: body.visitor === true, limit: numberOf(body.limit) ?? 10, rows };
+    const res = await earlyFetch('/scenarios/mine', { signal });
+    return res.ok ? mineOf(await res.json()) : null;
   } catch {
     return null;
   }

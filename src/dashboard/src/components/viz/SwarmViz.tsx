@@ -49,6 +49,10 @@ import { SPEEDS, VizTimeline } from './VizTimeline';
 import { HEADING as TALK_NAME, TALK } from '../chat/chatWords';
 import { TalkGlyph } from '../chat/TalkGlyph';
 import type { TalkKey } from '../chat/useTalkBeside';
+import { EmptyTab } from '../layout/EmptyTab';
+import { TabLoading } from '../layout/lazyTab';
+import type { LogFeed } from '../log/EventLogPanel';
+import { VizEmpty, VizWords } from './VizPlaceholder';
 import {
   computeDivergence,
   type CellSnapshot,
@@ -90,6 +94,8 @@ interface HexacoShape { O: number; C: number; E: number; A: number; Em: number; 
 interface SwarmVizProps {
   startingColony?: RunFacts['startingColony'];
   isReplay: boolean;
+  /** What the page knows of the feed the run comes from; without it a saved run counts as on its way until its first turn. */
+  feed?: LogFeed;
   playhead?: RunPlayhead;
   stoppedPair?: boolean;
   state: GameState;
@@ -168,7 +174,7 @@ function panelLaidOut(root: HTMLElement, body: HTMLElement | null) {
  * Playback is the pair's shared playhead (or a larger run's), so a turn
  * chosen here is the turn Watch shows; a run with neither plays on its own.
  */
-export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, startingColony, onNavigateToChat, talk }: SwarmVizProps) {
+export function SwarmViz({ state, isReplay, feed, playhead, stoppedPair = false, startingColony, onNavigateToChat, talk }: SwarmVizProps) {
   const provenance = useRunExportProvenance();
   const snapshotMap = useVizSnapshots(state);
   const start = useMemo(() => startingColony && startingColonySnapshot(startingColony), [startingColony]);
@@ -1013,18 +1019,15 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     if (kind === 'forge') setGridMode('forge');
   }, [handleJumpToReports, playhead, snapsA, handleTurnChange, setGridMode]);
 
-  // Keep the same Viz content mounted while the first snapshots arrive.
-  const waitingForReplay = isReplay && snapsA.length === 0 && snapsB.length === 0;
-  const emptyState = (
-    <div className={styles.empty} role={state.isRunning || waitingForReplay ? 'status' : undefined}>
-      {(state.isRunning || waitingForReplay) && <span className={styles.emptySpinner} aria-hidden="true" />}
-      {state.isRunning
-        ? <span>Awaiting first turn snapshot — the {scenarioLabels.place} viz will populate once the kernel reports state.</span>
-        : waitingForReplay
-          ? <span>Loading replay — the {scenarioLabels.place} viz will populate as the cached events stream in.</span>
-          : <>Run a simulation to see the {scenarioLabels.place} visualization.</>}
-    </div>
-  );
+  // With no field to draw: the run's page as blocks while a run is on its way, and one sentence where there is none.
+  // The feed knows which: it counts as read from the first frame where the server wrote into the page that this visitor
+  // has no run and nothing else says one is coming (hooks/feedStart.ts). A run that plays before its first turn is in
+  // says what it waits for.
+  const runRead = feed?.read ?? !isReplay;
+  const emptyState = feed?.missing ? <EmptyTab kind="watch" missingReplay />
+    : !runRead ? <TabLoading tab="SwarmViz" failed={feed?.failed} onRetry={feed?.retry} />
+      : state.isRunning ? <VizWords said>Awaiting first turn snapshot — the {scenarioLabels.place} viz will populate once the kernel reports state.</VizWords>
+        : <VizEmpty place={scenarioLabels.place} />;
   const hasSnapshots = snapsA.length > 0 || snapsB.length > 0;
   const waitingForFirstTurn = start && state.isRunning && recordedA.length === 0 && recordedB.length === 0;
   const showAlert = !isReplay && hasSnapshots && alertToast;

@@ -21,7 +21,7 @@ jobs:
   # its Stored data, at 390 and 1,440 px in both looks, on the base and on the
   # head. The spec's
   # pictures test reads nothing of the layout, so the base is pictured by the
-  # head's own spec, with the module it imports and the list that starts its
+  # head's own spec, with the modules it imports and the list that starts its
   # server.
   capture:
     name: Capture Settings before and after
@@ -50,7 +50,7 @@ jobs:
           npm ci --prefix src/dashboard
           npx playwright install --with-deps chromium
           cp ../head/tests-e2e/specs/settings-screen.spec.ts tests-e2e/specs/
-          cp ../head/tests-e2e/support/settings.ts tests-e2e/support/
+          cp ../head/tests-e2e/support/settings.ts ../head/tests-e2e/support/waiting-screens.ts tests-e2e/support/
           cp ../head/tests-e2e/web-servers.ts tests-e2e/
           npx playwright test tests-e2e/specs/settings-screen.spec.ts --project=chromium-desktop --grep 'pictures of Settings as it opens'
       - name: Capture the head's Settings

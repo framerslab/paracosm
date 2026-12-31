@@ -6,7 +6,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isChatExampleRecord, newerAllowance, readAllowance, refusedAllowance } from './useChatSources.js';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
+import {
+  askExampleRun, isChatExampleRecord, newerAllowance, readAllowance, refusedAllowance, useChatAllowance, type ChatAllowance, type ChatExampleState,
+} from './useChatSources.js';
 
 test("the example run's own record is one the panel can read", () => {
   const record = JSON.parse(readFileSync(new URL('../../landing/chat-example-run.json', import.meta.url), 'utf-8'));
@@ -31,6 +35,21 @@ test('a response that is no run record is not kept', () => {
   ] as const) {
     assert.equal(isChatExampleRecord(bad), false, why);
   }
+});
+
+test('Try again lets go of a request that has gone quiet: the record is asked for anew, and nothing of the first request lands', async t => {
+  const record = { scenario: 'Mars Genesis', leaders: [{ name: 'Aria Chen' }], events: [{ type: 'turn_start', leader: 'Aria Chen', data: { turn: 1 } }] };
+  const answers: Array<(response: Response) => void> = [];
+  t.mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => { answers.push(resolve); }));
+  const landed: string[] = [];
+  const letGo = askExampleRun(next => { landed.push(next.status); });
+  letGo();
+  const again = new Promise<ChatExampleState>(resolve => { askExampleRun(resolve); });
+  assert.equal(answers.length, 2, 'the second is a request of its own');
+  answers[0](new Response('', { status: 500 }));
+  answers[1](Response.json(record));
+  assert.deepEqual(await again, { status: 'ready', record });
+  assert.deepEqual(landed, []);
 });
 
 test("the hour's figures never go back an hour, and within an hour the count left never rises", () => {
@@ -62,4 +81,22 @@ test("a refusal's figures are held as they are, unless they are of an hour alrea
   assert.deepEqual(refusedAllowance(null, at(0)), at(0));
   // A refusal of the hour before, arriving after the new hour's figures, changes nothing.
   assert.deepEqual(refusedAllowance(at(30, 2_000), at(0, 1_000)), at(30, 2_000));
+});
+
+/** What Chat holds of the hour's count while its first read is out; `answered` are the figures a question's own answer has brought by then. */
+function whileAsked(answered?: ChatAllowance) {
+  let seen: { asked: boolean; left?: number } | undefined;
+  function Probe() {
+    const { allowance, asked, setAllowance } = useChatAllowance(true);
+    if (answered && allowance === null) setAllowance(answered);
+    seen = { asked, left: allowance?.remaining };
+    return null;
+  }
+  renderToString(createElement(Probe));
+  return seen;
+}
+
+test('the count keeps its place only while there is no count: an answer that brings one ends the wait for the read', () => {
+  assert.deepEqual(whileAsked(), { asked: true, left: undefined });
+  assert.deepEqual(whileAsked({ limit: 30, remaining: 28, resetAt: 1_800_000_000_000 }), { asked: false, left: 28 });
 });

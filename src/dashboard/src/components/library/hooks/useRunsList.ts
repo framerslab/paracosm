@@ -32,7 +32,8 @@ export function pageOf(f: RunsListFilters): number {
   return Math.floor((f.offset ?? 0) / (f.limit ?? PAGE_SIZE)) + 1;
 }
 
-function readFiltersFromUrl(): { filters: RunsListFilters; corrected: boolean } {
+/** The list state the address names, and whether the address has it in an old link's words. */
+export function readFiltersFromUrl(): { filters: RunsListFilters; corrected: boolean } {
   const p = new URLSearchParams(window.location.search);
   const modeRaw = p.get('mode');
   const mode = (modeRaw === 'turn-loop' || modeRaw === 'batch-trajectory' || modeRaw === 'batch-point')

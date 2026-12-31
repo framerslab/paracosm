@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { onePressWatchHref } from './components/quickstart/first-screen/onePress';
 import { keptTwinReloadHref, pageNavigationType } from './components/digital-twin/keptTwin';
-import { movedRunSettingsHref, savedRunPlayHref } from './tab-routing';
+import { getDashboardTabFromHref, movedRunSettingsHref, savedRunPlayHref } from './tab-routing';
+import { openingTabReady } from './tabCode';
 import { keepScrollbarWidth } from './theme/scrollbarWidth';
 import './theme/tokens.css';
 
@@ -29,8 +30,12 @@ if (savedRunPlay) window.history.replaceState(window.history.state, '', savedRun
 const runSettings = movedRunSettingsHref(window.location.href);
 if (runSettings) window.history.replaceState(window.history.state, '', runSettings);
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// The page stands with its header and the opening tab's frame, as the server
+// sent it, until that tab's code is in: the first drawing then holds the tab.
+void openingTabReady(getDashboardTabFromHref(window.location.href)).then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+});

@@ -129,6 +129,22 @@ export function createSessionSummaries(kept = SESSION_SUMMARIES_KEPT): (
 ) => Promise<Map<string, ExampleRun>> {
   // A Map keeps its insertion order: the first key is the one asked for least lately.
   const cache = new Map<string, ExampleRun>();
+  /** The summaries being read: whoever asks for one meanwhile waits for it, and its frames are read once. */
+  const coming = new Map<string, Promise<ExampleRun | null>>();
+  const read = (store: Pick<SessionStore, 'getSession'>, id: string): Promise<ExampleRun | null> => {
+    const onItsWay = coming.get(id);
+    if (onItsWay) return onItsWay;
+    const summary = (async () => {
+      const session = await store.getSession(id);
+      if (!session) return null;
+      const summed = summariseExampleRun(session);
+      // Reading a run's frames holds the server: other requests go between two of them, and whoever has only a moment goes on without the rest.
+      await new Promise<void>(resolve => { setImmediate(resolve); });
+      return summed;
+    })().finally(() => { coming.delete(id); });
+    coming.set(id, summary);
+    return summary;
+  };
   return async (store, ids) => {
     const out = new Map<string, ExampleRun>();
     const held = ids.length > 0 ? await store.existingIds(ids) : new Set<string>();
@@ -141,9 +157,9 @@ export function createSessionSummaries(kept = SESSION_SUMMARIES_KEPT): (
       if (summary) {
         cache.delete(id);
       } else {
-        const session = await store.getSession(id);
-        if (!session) continue;
-        summary = summariseExampleRun(session);
+        const summed = await read(store, id);
+        if (!summed) continue;
+        summary = summed;
       }
       cache.set(id, summary);
       while (cache.size > Math.max(1, kept)) cache.delete(cache.keys().next().value!);

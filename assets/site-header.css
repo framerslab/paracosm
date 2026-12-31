@@ -58,8 +58,8 @@
   --sh-mark-rust: #e06530;
   --sh-mark-teal: #4ca8a8;
   --sh-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-  --sh-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --sh-mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+  --sh-sans: 'Inter', 'Inter Fallback', system-ui, -apple-system, sans-serif;
+  --sh-mono: 'JetBrains Mono', 'JetBrains Mono Fallback', 'SF Mono', Menlo, monospace;
   /* The mark's one draw on the home page: a spoke's draw, a dot's settle,
      the wait before the first dot and the step from one spoke or dot to the
      next. The last dot settles 850 ms after the page's first paint. */
@@ -376,6 +376,13 @@ html.light .sh-moon { display: block; }
    with their gaps, and Run, Watch, Studio and More about 200 px, so Studio
    stands in the row from 384 px, with 8 px to spare. */
 @media (max-width: 383.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="studio"] { display: none; } }
+/* A page whose own key these leave out has its mark on More from the first
+   paint, as the header puts it there once it has measured (markMore). */
+@media (max-width: 981.98px) { .sh-bar:not([data-measured])[data-page="about"] .sh-more { text-decoration: underline 2px var(--sh-accent); box-shadow: var(--sh-more-mark, none); } }
+@media (max-width: 909.98px) { .sh-bar:not([data-measured])[data-page="docs"] .sh-more { text-decoration: underline 2px var(--sh-accent); box-shadow: var(--sh-more-mark, none); } }
+@media (max-width: 847.98px) { .sh-bar:not([data-measured])[data-current="library"] .sh-more { text-decoration: underline 2px var(--sh-accent); box-shadow: var(--sh-more-mark, none); } }
+@media (max-width: 755.98px) { .sh-bar:not([data-measured])[data-current="viz"] .sh-more { text-decoration: underline 2px var(--sh-accent); box-shadow: var(--sh-more-mark, none); } }
+@media (max-width: 383.98px) { .sh-bar:not([data-measured])[data-current="studio"] .sh-more { text-decoration: underline 2px var(--sh-accent); box-shadow: var(--sh-more-mark, none); } }
 
 /* Keep the frame's side padding and each 44 px target on one row. On a
    phone More is the menu icon. The keys stand at one gap, measured between
@@ -397,7 +404,8 @@ html.light .sh-moon { display: block; }
   .sh-more .sh-label,
   .sh-more .sh-caret { display: none; }
   .sh-more .sh-menu-glyph { display: block; }
-  .sh-more[aria-current="page"] { box-shadow: inset 0 -2px var(--sh-accent); }
+  .sh-bar { --sh-more-mark: inset 0 -2px var(--sh-accent); }
+  .sh-more[aria-current="page"] { box-shadow: var(--sh-more-mark); }
 }
 @media (max-width: 479.98px) {
   .sh-bar .sh-key {

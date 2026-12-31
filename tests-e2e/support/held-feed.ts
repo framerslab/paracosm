@@ -23,8 +23,33 @@ export function frameCount(page: Page, type: string): Promise<number> {
   return page.evaluate(name => (window as FeedWindow).feedFrames?.[name] ?? 0, type);
 }
 
-/** Send frames over HTTP without ending the response that delivered them. */
-export async function openHeldFeed(page: Page, initial: string[]) {
+/** The element the server writes what it knows of the visitor into, as src/dashboard/src/earlyAnswers.ts reads it. */
+const BOOT_ANSWERS = /<script[^>]*\bid="boot-answers"[^>]*>([\s\S]*?)<\/script>/;
+
+/**
+ * Has the dashboard's page say whether the server holds a run for this
+ * visitor, as the server writes it there; the suite's servers leave it out
+ * (web-servers.ts). Not for a page that reads a held feed: a browser counts a
+ * page a test hands it as no page of this machine, and lets it reach no other
+ * address here.
+ */
+export async function pageSaysRun(page: Page, holdsRun: boolean): Promise<void> {
+  await page.route(url => url.pathname === '/sim', async route => {
+    if (route.request().resourceType() !== 'document') {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    const html = await response.text();
+    const written = BOOT_ANSWERS.exec(html);
+    const answers = JSON.stringify({ ...(written?.[1].trim() ? JSON.parse(written[1]) as object : {}), run: holdsRun }).replaceAll('<', '\\u003c');
+    const element = `<script type="application/json" id="boot-answers">${answers}</script>`;
+    await route.fulfill({ response, body: written ? html.replace(written[0], () => element) : html.replace(/<body[^>]*>/, body => body + element) });
+  });
+}
+
+/** Answers a stream's address from a server of the test's own, which sends frames without ending the response that carries them. */
+async function heldStream(page: Page, address: string, initial: string[]) {
   let stream: ServerResponse | undefined;
   /** The frames a browser that connects is handed first, as the server's buffer replays them. */
   let replayed = initial;
@@ -36,12 +61,12 @@ export async function openHeldFeed(page: Page, initial: string[]) {
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('The test feed has no port.');
+  const at = server.address();
+  if (!at || typeof at === 'string') throw new Error('The test feed has no port.');
   await observeFeed(page);
-  await page.route('**/events', route => route.fulfill({
+  await page.route(address, route => route.fulfill({
     status: 307,
-    headers: { location: `http://127.0.0.1:${address.port}/feed` },
+    headers: { location: `http://127.0.0.1:${at.port}/feed` },
   }));
   return {
     send(...frames: string[]) {
@@ -57,4 +82,14 @@ export async function openHeldFeed(page: Page, initial: string[]) {
       server.close();
     },
   };
+}
+
+/** The visitor's live feed, sent over HTTP without ending the response that delivered it. */
+export function openHeldFeed(page: Page, initial: string[]) {
+  return heldStream(page, '**/events', initial);
+}
+
+/** A saved run's replay, sent as the test sends it: the server's own comes whole, and here a run can be half in. */
+export function openHeldReplay(page: Page, initial: string[]) {
+  return heldStream(page, '**/sessions/*/replay*', initial);
 }

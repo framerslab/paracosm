@@ -5,6 +5,8 @@
  * counts a run once and its time as its longest leader's).
  *
  * It is drawn only once the visitor has a run, so no figure ever reads 0.
+ * The Library reads the figures (useRunsAggregate), so they land with the
+ * list they count.
  * Each figure stands in a cell of a fixed width, so its placeholder holds
  * the same box. A figure of four digits and more is shortened ("1.2K runs",
  * "$1.1K"). A change of filters keeps the figures shown until the new ones
@@ -14,8 +16,9 @@
  */
 import * as React from 'react';
 import styles from './HeroStatsStrip.module.scss';
-import { useRunsAggregate } from './hooks/useRunsAggregate.js';
-import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading.js';
+import type { RunsTotals } from './hooks/useRunsAggregate.js';
+import type { TotalsFilters } from './libraryReads.js';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../shared/Loading.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { dateWords } from './libraryRows.js';
 
@@ -24,8 +27,11 @@ export const STATS_FAILED = 'The totals did not load.';
 export const STATS_STALLED = 'The totals are taking longer than usual.';
 
 export interface HeroStatsStripProps {
-  filters: { mode?: string; scenario?: string; leader?: string; q?: string; createdFrom?: string; createdBefore?: string };
-  /** A value that changes when the totals may have moved, so the row reads them again. */
+  /** The figures, and how their read stands. */
+  totals: RunsTotals;
+  /** The filters the figures are asked for with. */
+  filters: TotalsFilters;
+  /** A value that changes when the totals may have moved and are read again. */
   refreshKey?: number;
   /** Reads the totals and the Library's runs again; the row's own read when unset. */
   onRetry?: () => void;
@@ -71,7 +77,7 @@ export function figuresOf(stats: { totalRuns: number; totalCostUSD: number; tota
 }
 
 export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
-  const { stats, readAt, current, loading, error, retry } = useRunsAggregate(props.filters, props.refreshKey);
+  const { stats, readAt, current, loading, error, retry } = props.totals;
   const online = useOnline();
   // The placeholder only before the first figures arrive: a refresh or a
   // new filter keeps the figures on screen until the new ones replace them.
@@ -79,14 +85,13 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
   // The stall count starts over on a Retry and on a new filter set, whose
   // read has only just begun (a string, so a render alone restarts nothing).
   const restart = `${props.refreshKey ?? 0}|${JSON.stringify(props.filters)}`;
-  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-stats', restart });
+  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', restart });
   // A later read (a new filter, a refresh) keeps the earlier figures shown,
   // but not past the stall time: a read that takes that long says so and
   // offers Retry, so figures for other runs never stand over the list. Its
-  // count has no key and no reveal: the figures on screen do not fade.
+  // count is its own, so it has no key.
   const refreshing = loading && Boolean(stats) && !error;
   const refreshPhase = useLoadingPhase(refreshing, { restart });
-  const reveal = useReveal('library-stats', Boolean(stats));
   // The new figures are said once, after a change of filters.
   const [said, setSaid] = React.useState('');
   const first = React.useRef(true);
@@ -131,7 +136,7 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
   if (stats.totalRuns === 0) return null;
 
   return (
-    <div className={[styles.strip, reveal].filter(Boolean).join(' ')} data-testid="library-stats" role="group" aria-label="Totals for the runs listed">
+    <div className={styles.strip} data-testid="library-stats" role="group" aria-label="Totals for the runs listed">
       {figuresOf(stats).map(({ figure, short, words }) => (
         <p key={words} className={styles.stat}>
           <span className={styles.figure}>

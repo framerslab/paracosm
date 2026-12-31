@@ -324,7 +324,8 @@ function readSurface(root: Element, arg: ReadArg): unknown {
     for (const el of parts()) {
       if (el instanceof SVGElement || !drawn(el)) continue;
       const cs = getComputedStyle(el);
-      const hiddenMark = el.getAttribute('aria-hidden') === 'true' && (el.textContent ?? '').trim() === '';
+      // A block that waits for its words says nothing, and is drawn fainter than any word on purpose (components/shared/_placeholder.scss).
+      const hiddenMark = el.getAttribute('aria-hidden') === 'true' && (el.textContent ?? '').trim() === '' && !el.hasAttribute('data-placeholder');
       if (el.matches(MARKS) || hiddenMark) {
         // A cell, a band, a side mark, a rule or a track: its ground if it has one, else its edges; and an open station's ring.
         // A meter's fill reads against the ground outside the meter, as its track does (FEATURES.md's pairs).

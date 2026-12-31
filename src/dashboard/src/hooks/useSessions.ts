@@ -11,6 +11,8 @@
  * @module paracosm/cli/dashboard/hooks/useSessions
  */
 import { useEffect, useSyncExternalStore } from 'react';
+import { bootAnswer, earlyFetch, forgetEarly } from '../earlyAnswers';
+import { within } from '../within';
 
 /** Mirror of the server-side SessionMeta returned by GET /sessions. */
 export interface StoredSessionMeta {
@@ -79,17 +81,23 @@ export interface SavedSessionsSnapshot {
 export interface SavedSessionsStore {
   getSnapshot: () => SavedSessionsSnapshot;
   subscribe: (listener: () => void) => () => void;
-  /** Fetches the list; the answer to the newest fetch wins. */
-  refresh: () => Promise<void>;
+  /**
+   * Fetches the list; the answer to the newest fetch wins. `opening` says a
+   * view opens on it, which may take an answer read a moment before; every
+   * other fetch follows a change and reads the list as it is now.
+   */
+  refresh: (opening?: boolean) => Promise<void>;
 }
 
 /**
- * A saved-run list over `load` (a GET /sessions). `unavailable` is the
- * server's 503 (no session store); `error` is any other failure, which
- * keeps the sessions read before: a failed refresh says nothing of them.
+ * A saved-run list over `load` (a GET /sessions), which starts from `first`
+ * where the page came with the list. `unavailable` is the
+ * server's 503 (no session store); `error` is any other failure, an answer
+ * that does not come (within.ts) included, which keeps the sessions read
+ * before: a failed refresh says nothing of them.
  */
-export function createSavedSessionsStore(load: () => Promise<Response>): SavedSessionsStore {
-  let snapshot: SavedSessionsSnapshot = { sessions: [], status: 'loading' };
+export function createSavedSessionsStore(load: (opening: boolean, signal: AbortSignal) => Promise<Response>, first?: StoredSessionMeta[]): SavedSessionsStore {
+  let snapshot: SavedSessionsSnapshot = first ? { sessions: first, status: 'ready' } : { sessions: [], status: 'loading' };
   const listeners = new Set<() => void>();
   let latest = 0;
   const set = (next: SavedSessionsSnapshot) => {
@@ -102,16 +110,16 @@ export function createSavedSessionsStore(load: () => Promise<Response>): SavedSe
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    async refresh() {
+    async refresh(opening = false) {
       const request = ++latest;
       try {
-        const res = await load();
+        const { status, sessions } = await within(async signal => {
+          const res = await load(opening, signal);
+          return { status: res.status, sessions: res.ok ? ((await res.json()) as { sessions?: StoredSessionMeta[] }).sessions ?? [] : null };
+        });
         if (request !== latest) return;
-        if (res.status === 503) return set({ sessions: [], status: 'unavailable' });
-        if (!res.ok) return set({ sessions: snapshot.sessions, status: 'error' });
-        const json = (await res.json()) as { sessions?: StoredSessionMeta[] };
-        if (request !== latest) return;
-        set({ sessions: json.sessions ?? [], status: 'ready' });
+        if (status === 503) return set({ sessions: [], status: 'unavailable' });
+        set(sessions ? { sessions, status: 'ready' } : { sessions: snapshot.sessions, status: 'error' });
       } catch {
         if (request !== latest) return;
         set({ sessions: snapshot.sessions, status: 'error' });
@@ -127,14 +135,28 @@ export function createSavedSessionsStore(load: () => Promise<Response>): SavedSe
  */
 export async function refreshOnSimSaved(store: SavedSessionsStore, data: unknown): Promise<void> {
   const status = data && typeof data === 'object' ? (data as { status?: unknown }).status : undefined;
-  if (status === 'saved' || status === 'titled') await store.refresh();
+  if (status !== 'saved' && status !== 'titled') return;
+  // A list read ahead of a press lacks the run that has just been saved.
+  forgetEarly();
+  await store.refresh();
+}
+
+/** The list the server wrote into the page, while the page is new; undefined where it wrote none. */
+function bootSessions(): StoredSessionMeta[] | undefined {
+  const answer = bootAnswer('/sessions') as { sessions?: StoredSessionMeta[] } | null | undefined;
+  return Array.isArray(answer?.sessions) ? answer.sessions : undefined;
 }
 
 /** The page's saved-run list. */
-export const savedSessions = createSavedSessionsStore(() => fetch('/sessions'));
+export const savedSessions = createSavedSessionsStore((opening, signal) => {
+  if (opening) return earlyFetch('/sessions', { signal });
+  forgetEarly('/sessions');
+  return fetch('/sessions', { signal });
+}, bootSessions());
 
 /**
- * The page's saved-run list, fetched when the calling picker mounts.
+ * The page's saved-run list, fetched when the calling picker mounts, unless
+ * the page has just come with it.
  *
  * - `sessions`: newest first, per the server.
  * - `status`: `loading` before the first answer, `ready` on success,
@@ -145,7 +167,8 @@ export const savedSessions = createSavedSessionsStore(() => fetch('/sessions'));
 export function useSessions(): SessionsState {
   const snapshot = useSyncExternalStore(savedSessions.subscribe, savedSessions.getSnapshot, savedSessions.getSnapshot);
   useEffect(() => {
-    void savedSessions.refresh();
+    if (bootSessions() !== undefined && savedSessions.getSnapshot().status === 'ready') return;
+    void savedSessions.refresh(true);
   }, []);
   return { sessions: snapshot.sessions, status: snapshot.status, refresh: refreshSavedSessions };
 }

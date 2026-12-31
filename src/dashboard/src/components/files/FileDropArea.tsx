@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { hasFilesDragPayload } from '../../hooks/useDashboardDropZone.helpers.js';
 import { readJson } from '../studio/creator/jsonLines.js';
+import { CHOOSE_A_FILE } from '../studio/startWords.js';
 import styles from './FileDropArea.module.scss';
 
 type FileStatus =
@@ -91,7 +92,7 @@ export function FileDropArea({ heading, lead, onPick, onOpen, message, note, chi
       <div className={styles.headRow}>
         <h2 className={styles.heading}>{heading}</h2>
         <button ref={chooseButton} type="button" className={styles.choose} disabled={reading} onClick={() => input.current?.click()}>
-          {refused ? 'Choose another file' : 'Choose a file'}
+          {refused ? 'Choose another file' : CHOOSE_A_FILE}
         </button>
         <input
           ref={input}

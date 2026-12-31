@@ -60,6 +60,7 @@ import { useEffect, useRef, useState } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { draftString, readDraftObject, writeDraft } from '../quickstart/builder-draft';
 import type { RunSectionLine } from '../quickstart/RunSectionTabs';
+import { TWIN_CARD_ASIDE, TWIN_CARD_COPY, TWIN_CARD_TITLE, TWIN_EXAMPLES, TWIN_EXAMPLE_LINES, TWIN_SCENARIO_PARAM } from './twinCardWords';
 import styles from './InterventionDemoCard.module.scss';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
@@ -174,7 +175,7 @@ const PRESETS: Record<string, Preset> = {
   // The docs' worked example (README.md, docs/HTTP_API.md, the digital twin API page), in the scenario its request names.
   person: {
     label: 'Person · product change',
-    blurb: 'First Week With a Tool: a shift nurse new to the tool meets a three-step setup in short breaks on a phone.',
+    blurb: TWIN_EXAMPLE_LINES['product-first-week'].blurb,
     // As scenarios/product-first-week.json states them (setup.defaultPopulation, labels.populationNoun, setup.defaultTurns).
     scenario: { id: 'product-first-week', name: 'First Week With a Tool', people: 1, noun: { one: 'person', many: 'people' }, turns: 4 },
     markers: [{ id: 'new-to-tool', value: true }],
@@ -197,7 +198,7 @@ const PRESETS: Record<string, Preset> = {
   },
   medical: {
     label: 'Patient · treatment',
-    blurb: 'T2D + GLP-1 Care: a type 2 diabetes patient on a 12-week semaglutide and lifestyle protocol.',
+    blurb: TWIN_EXAMPLE_LINES['t2d-glp1-protocol'].blurb,
     // As scenarios/t2d-glp1-protocol.json states them (setup.defaultPopulation, labels.populationNoun,
     // setup.defaultTurns) and its home page row repeats them; the first screen's end-to-end test holds all three together.
     scenario: { id: 't2d-glp1-protocol', name: 'T2D + GLP-1 Care', people: 1, noun: { one: 'patient', many: 'patients' }, turns: 6 },
@@ -296,9 +297,6 @@ const PRESETS: Record<string, Preset> = {
     ], null, 2),
   },
 };
-
-/** The address parameter that names a twin scenario to open the card on. */
-const TWIN_SCENARIO_PARAM = 'twin';
 
 /** The example an address names through its twin scenario, or null when it names none the card holds. */
 function presetFromAddress(): string | null {
@@ -662,19 +660,15 @@ export function InterventionDemoCard({
   const card = (
     <div className={styles.card}>
       <div className={styles.heading}>
-        <h2 className={styles.title} data-text="heading">Run a digital twin</h2>
-        <span className={styles.eyebrow}>any subject · any intervention</span>
+        <h2 className={styles.title} data-text="heading">{TWIN_CARD_TITLE}</h2>
+        <span className={styles.eyebrow}>{TWIN_CARD_ASIDE}</span>
       </div>
-      <p className={styles.copy}>
-        Define a subject (patient, market segment, jurisdiction, vehicle, anything) and an intervention to apply to it.
-        Paracosm runs a real LLM-driven simulation across a five-department analysis team and returns a typed RunArtifact
-        with the trajectory.
-      </p>
+      <p className={styles.copy}>{TWIN_CARD_COPY}</p>
 
       {/* The examples stay one row: where they do not fit, the row scrolls
           sideways with its Previous and Next keys. */}
       <div className={styles.presetRow}>
-        <span className={styles.presetLabel}>Examples</span>
+        <span className={styles.presetLabel}>{TWIN_EXAMPLES}</span>
         <OneRowScroller label="examples" className={styles.presetScroller} rowClassName={styles.presetKeys}>
           {Object.entries(PRESETS).map(([key, preset]) => (
             <button

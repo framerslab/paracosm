@@ -26,6 +26,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode,
 } from 'react';
 import { AiWritten } from '../shared/AiWritten';
+import { useFeedArrivals } from '../../hooks/feedArrivals';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { tabRunHeader } from '../../tab-run';
 import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
@@ -37,6 +38,8 @@ import {
   type ChatPlace,
 } from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
+import { PlaceholderFrame, useLoadingPhase, useRetry } from '../shared/Loading';
+import { AllowanceWaiting, BackMark, ConversationWaiting, FirstWaiting, PeopleWaiting } from './ChatPlaceholder';
 import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
 import { PersonTurns } from './PersonTurns';
 import { AnswerEvents } from './AnswerEvents';
@@ -66,6 +69,7 @@ import { readAllowance, useChatAllowance, useChatExampleRun, useSavedRunHeld } f
 import type { ChatAsk } from './useTalkBeside';
 import * as words from './chatWords';
 import styles from './ChatPanel.module.scss';
+import ownStyles from './ChatPlaceholder.module.scss';
 
 /** One message of a conversation: the visitor's question, or the person's answer. */
 interface ChatMessage {
@@ -168,6 +172,13 @@ let firstMount = true;
 const placeMark = (place: ChatPlace): string => `${place.run ?? ''}|${place.colony ?? ''}|${place.agent ?? ''}`;
 /** A conversation with nothing asked: one array, so what is read from it stays the same between renders. */
 const NO_MESSAGES: ChatMessage[] = [];
+/**
+ * How long the example run's people wait, once their record is in, for the
+ * reads that change the screen they land on: the hour's free messages, and
+ * the feed, which can bring a run of the visitor's own. Past it they show,
+ * and a line still out keeps its place.
+ */
+const TOGETHER_MS = 1_000;
 
 /**
  * The address as a panel of this page last wrote it, and the run that panel
@@ -240,15 +251,6 @@ function newConversationId(): string {
   }
 }
 
-/** Rows drawn as outlines at their final height while a run's people arrive. */
-function OutlinedRows({ count, label }: { count: number; label: string }) {
-  return (
-    <div className={styles.outlinedRows} role="status" aria-label={label}>
-      {Array.from({ length: count }, (_, index) => <div key={index} className={styles.outlinedRow} />)}
-    </div>
-  );
-}
-
 /**
  * The Chat tab's panel, which also stands beside the run on Watch and
  * Visualization. It stays mounted behind the other tabs, keyed by the run on
@@ -300,14 +302,28 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   const listsScreen = screenHasPeople && !exampleAsked;
   const showsExample = exampleAsked || (!screenHasPeople && !readingSaved && (!waitingForRun || exampleMeanwhile));
 
+  // The hour's free messages, the server's figures.
+  const { allowance, asked: allowanceAsked, setAllowance } = useChatAllowance(shows);
+  const ownKey = shows && hasSessionProviderKey(readTabKeyOverrides());
+  /** Whether the free messages' line waits for the server: its place is kept until then. */
+  const allowanceWaits = allowanceAsked && !ownKey;
+
   const { state: example, retry: retryExample } = useChatExampleRun(shows && showsExample);
-  const exampleColonies = useMemo(() => (example.status === 'ready'
+  const exampleIn = example.status === 'ready';
+  const [waitedEnough, setWaitedEnough] = useState(false);
+  const landsLater = exampleIn && !waitedEnough && (allowanceWaits || !feedRead);
+  useEffect(() => {
+    if (!shows || !exampleIn || waitedEnough) return undefined;
+    const timer = window.setTimeout(() => setWaitedEnough(true), TOGETHER_MS);
+    return () => window.clearTimeout(timer);
+  }, [shows, exampleIn, waitedEnough]);
+  const exampleColonies = useMemo(() => (example.status === 'ready' && !landsLater
     ? example.record.leaders.map(leader => buildChatColony(
       leader.name,
       leader.archetype ?? '',
       example.record.events.filter(event => event.leader === leader.name),
     ))
-    : NO_COLONIES), [example]);
+    : NO_COLONIES), [example, landsLater]);
 
   const colonies = listsScreen ? screenColonies : showsExample ? exampleColonies : NO_COLONIES;
   /**
@@ -560,9 +576,6 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   );
   const questionsShown = !answering && draft.trim() === '' ? questionsLeft : [];
 
-  // The hour's free messages, the server's figures.
-  const { allowance, setAllowance } = useChatAllowance(shows);
-  const ownKey = shows && hasSessionProviderKey(readTabKeyOverrides());
   // The hour's free messages are spent: this address's, or the whole
   // demo's. Until the hour ends nothing is sent on the host's key, from any
   // conversation; a visitor on their own key has no hourly limit.
@@ -695,6 +708,8 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   const runShown = runId === LIVE_RUN ? `${LIVE_RUN}:${liveRunKey ?? ''}` : runId;
   /** Whether this panel has looked at the address yet. */
   const addressSeen = useRef(false);
+  /** The same, for what is drawn until then. */
+  const [addressRead, setAddressRead] = useState(false);
   /**
    * The run the address named when this panel last wrote it, or the example
    * run where the panel before it left the address for a stand-in; undefined
@@ -964,6 +979,7 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
     const brought = historyBrought.current;
     historyBrought.current = false;
     read(brought);
+    setAddressRead(true);
     // The back key can bring another tab's address before the page has changed tabs: it is that tab's, and is left as it is.
     const onHistory = () => {
       if (getDashboardTabFromHref(window.location.href) === 'chat') read(true);
@@ -1935,13 +1951,15 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
     />
   );
 
+  /** The free messages' line under the notice, or its place while the server has not said how many there are. */
+  const freeLine = allowanceWaits ? <AllowanceWaiting /> : allowanceLine && <p className={styles.quiet} role="status">{allowanceLine}</p>;
   /** The three people to start with, under the notice and the free messages' line. */
   const firstScreen = colony && (
     <div className={styles.first}>
       <div className={styles.firstAsk}>
         <h2 className={styles.heading}>{words.WHO_TO_ASK}</h2>
         <p className={styles.notice}>{words.NOTICE}</p>
-        {allowanceLine && <p className={styles.quiet} role="status">{allowanceLine}</p>}
+        {freeLine}
         {limitBlock}
         {aloneNote && <p className={styles.quiet} role="status">{aloneNote}</p>}
         {!online && <p className={styles.quiet} role="status">{words.OFFLINE}</p>}
@@ -2004,22 +2022,39 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
     </div>
   );
 
+  /** Whether the panel waits for the saved run's people. An address that asks for the example run waits for that one's, whatever run is on its way. */
+  const awaitsSaved = readingSaved && !exampleAsked;
+  const peopleAwaited = shows && !colony && (awaitsSaved ? !savedRunFailed : showsExample && example.status !== 'failed');
+  const [retries, retryPeople] = useRetry(awaitsSaved ? onRetrySavedRun : retryExample);
+  // A run can take long to read on a slow line, so neither read is cut short: the wait is counted, anew for each run and for each Try again.
+  const awaitedRun = awaitsSaved ? savedRun : EXAMPLE_RUN;
+  // A saved run that is still coming in has not stalled, however long it is; the example run's own read may have, beside it.
+  const arrivals = useFeedArrivals();
+  const waitedTooLong = useLoadingPhase(peopleAwaited, {
+    key: `chat-people:${awaitedRun}`, restart: `${awaitedRun}:${retries}:${awaitsSaved ? arrivals : 0}`,
+  }) === 'stalled';
+  /** Whether the read is taking too long, which is said with Try again as a failure is. An example run that is in is about to be drawn. */
+  const peopleStalled = waitedTooLong && (awaitsSaved || !exampleIn);
+  /** Whether the people are being read. A run whose first turn plays, and a read that failed or takes too long, say so instead. */
+  const peopleOnTheWay = peopleAwaited && !peopleStalled;
+  // The address names a person and has not been read yet: their conversation takes the place, not the people to start with.
+  const opensOnPerson = active && !addressRead && (peopleOnTheWay || colony !== undefined) && selected === null
+    && readChatPlace(window.location.href).agent !== null;
   /** What stands in the people column, or the conversation's place, while there is nobody to list. */
-  const noPeople = !colony && (
-    readingSaved && savedRunFailed ? (
-      <div className={styles.stateBlock} role="alert">
-        <p className={styles.problem}><WarningGlyph />{words.PEOPLE_FAILED}</p>
+  const noPeople = shows && !colony && (
+    awaitsSaved && !peopleOnTheWay ? (
+      <div className={styles.stateBlock} role={peopleStalled ? 'status' : 'alert'}>
+        <p className={styles.problem}><WarningGlyph />{peopleStalled ? words.PEOPLE_STALLED : words.PEOPLE_FAILED}</p>
         {onRetrySavedRun && (
           <p className={styles.keys}>
-            <button type="button" className={styles.textKey} onClick={onRetrySavedRun}>{words.TRY_AGAIN}</button>
+            <button type="button" className={styles.textKey} onClick={retryPeople}>{words.TRY_AGAIN}</button>
           </p>
         )}
       </div>
-    ) : readingSaved ? (
-      <>
-        <p className={styles.quiet}>{words.READING_PEOPLE}</p>
-        <OutlinedRows count={6} label={words.READING_PEOPLE} />
-      </>
+    ) : peopleOnTheWay ? (
+      <PlaceholderFrame phase="placeholder">
+        <PeopleWaiting example={!awaitsSaved}>{phone && <FirstWaiting line={freeLine} />}</PeopleWaiting>
+      </PlaceholderFrame>
     ) : waitingForRun && !exampleMeanwhile ? (
       <div className={styles.stateBlock} role="status">
         <p className={styles.body}>{words.BEFORE_TURN_ONE}</p>
@@ -2027,16 +2062,14 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
           {words.EXAMPLE_MEANWHILE}
         </button>
       </div>
-    ) : example.status === 'failed' ? (
-      <div className={styles.stateBlock} role="alert">
-        <p className={styles.problem}><WarningGlyph />{words.EXAMPLE_FAILED}</p>
+    ) : (
+      <div className={styles.stateBlock} role={peopleStalled ? 'status' : 'alert'}>
+        <p className={styles.problem}><WarningGlyph />{peopleStalled ? words.EXAMPLE_STALLED : words.EXAMPLE_FAILED}</p>
         <p className={styles.keys}>
-          <button type="button" className={styles.textKey} onClick={retryExample}>{words.TRY_AGAIN}</button>
+          <button type="button" className={styles.textKey} onClick={retryPeople}>{words.TRY_AGAIN}</button>
           {startRunLink}
         </p>
       </div>
-    ) : (
-      <OutlinedRows count={6} label={words.READING_PEOPLE} />
     )
   );
 
@@ -2061,9 +2094,11 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
       className={styles.layout}
       role="region"
       aria-label={words.HEADING}
-      data-view={inConversation && phone ? 'conversation' : 'people'}
+      data-view={(inConversation || opensOnPerson) && phone ? 'conversation' : 'people'}
       onKeyDown={beside ? onEscape : undefined}
     >
+      {/* Outside the two columns: a phone hides one of them, the people's where the address names a person. */}
+      {peopleOnTheWay && <span className="sr-only" role="status">{words.READING_PEOPLE}</span>}
       <section className={styles.people} aria-label={words.PEOPLE}>
         {beside && (
           <div className={styles.titleRow}>
@@ -2330,9 +2365,7 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
                     setPhoneView('people');
                   }}
                 >
-                  <svg viewBox="0 0 12 20" width="10" height="16" aria-hidden="true" focusable="false">
-                    <path d="m10 3-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
+                  <BackMark />
                   {words.PEOPLE}
                 </button>
                 <h2 className={styles.personName} translate="no">{selected.name}</h2>
@@ -2755,7 +2788,8 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
               </button>
             </div>
             <p className={`${styles.quiet} ${styles.lengthLine}`} role="status" aria-live="polite">{lengthLine}</p>
-            {allowanceLine && <p className={`${styles.quiet} ${styles.allowance}`} role="status">{allowanceLine}</p>}
+            {allowanceWaits ? <AllowanceWaiting className={styles.allowance} />
+              : allowanceLine && <p className={`${styles.quiet} ${styles.allowance}`} role="status">{allowanceLine}</p>}
             </div>
             {turnsBeside && hairlines.length > 0 && (
               <svg className={styles.hairlines} aria-hidden="true" focusable="false" data-testid="chat-hairlines">
@@ -2800,8 +2834,12 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
             )}
           </div>
         ) : (
-          // With nobody to list, the people column says what is loading or failed.
-          !phone && firstScreen
+          // With nobody to list, the people column says what failed or is not here yet.
+          opensOnPerson || (peopleOnTheWay && !phone) ? (
+            <PlaceholderFrame phase="placeholder" className={ownStyles.fill}>
+              {opensOnPerson ? <ConversationWaiting /> : <FirstWaiting line={freeLine} />}
+            </PlaceholderFrame>
+          ) : !phone && firstScreen
         )}
       </div>
     </div>

@@ -37,11 +37,22 @@
 
 /* ═══ Typography ═══ */
 body, .tsd-page-toolbar, .tsd-navigation, .tsd-panel {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+  font-family: 'Inter', 'Inter Fallback', system-ui, -apple-system, sans-serif !important;
 }
 code, pre, .tsd-signature, .tsd-kind-icon {
-  font-family: 'JetBrains Mono', 'SF Mono', Menlo, monospace !important;
+  font-family: 'JetBrains Mono', 'JetBrains Mono Fallback', 'SF Mono', Menlo, monospace !important;
 }
+
+/* ═══ The first frame ═══ */
+/* The page's own ground in the look the visitor chose, before its body is drawn. */
+html { background: var(--color-background); }
+/* A protected member is hidden by TypeDoc's own filter once its script has
+   run; hidden here from the first frame, so the list keeps its length. */
+html:not(.filter-protected) .tsd-is-protected { display: none; }
+/* While the page is read, the keys a script works stand in their places
+   (scripts/docs-home-head.mjs sets the mark and takes it off). */
+html[data-keys] .pdh-home-search[hidden] { display: flex; }
+html[data-keys] .pdh-copy[hidden] { display: block; }
 
 /* ═══ Scrollbar ═══ */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -131,7 +142,7 @@ html { scroll-padding-top: 72px; }
   min-height: 56px;
   margin: 0 auto;
   padding: 6px var(--page-gutter);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', 'Inter Fallback', system-ui, sans-serif;
 }
 .pdh-first:focus { outline: none; }
 .pdh-current {
@@ -150,7 +161,7 @@ html { scroll-padding-top: 72px; }
   color: var(--color-text);
   border: 1px solid var(--color-text-aside);
   border-radius: 4px;
-  font: 600 15px/1 'Inter', system-ui, sans-serif;
+  font: 600 15px/1 'Inter', 'Inter Fallback', system-ui, sans-serif;
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -164,7 +175,7 @@ html { scroll-padding-top: 72px; }
 .pdh-home {
   margin: 8px 0 32px;
   overflow-wrap: anywhere;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', 'Inter Fallback', system-ui, sans-serif;
 }
 .pdh-home-title, .pdh-home-lead { max-width: 72ch; }
 .pdh-home-title {
@@ -230,7 +241,7 @@ dialog#tsd-search[open] {
   background: var(--color-background) !important;
   color: var(--color-text) !important;
   font-size: 15px !important;
-  font-family: 'Inter', system-ui, sans-serif !important;
+  font-family: 'Inter', 'Inter Fallback', system-ui, sans-serif !important;
   outline: none !important;
   box-sizing: border-box !important;
 }

@@ -34,6 +34,8 @@ export const onLocalModel = (provider: string, place: ModelPlace): string =>
 
 /* API keys. */
 
+/** The two providers whose keys a visitor can give, by the names their rows go by. */
+export const KEY_PROVIDER_NAMES = { openai: 'OpenAI', anthropic: 'Anthropic' } as const;
 export const API_KEYS = 'API keys';
 export const IN_USE = 'In use';
 export const NOT_ADDED = 'Not added';

@@ -10,7 +10,11 @@ import * as React from 'react';
 import styles from './StartList.module.scss';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { dropKept, listKept, whenWords, type KeptScenario } from './creatorStore.js';
-import { deleteMine, readMine, type MineRow } from './scenarioServer.js';
+import { takeBootAnswer } from '../../../earlyAnswers.js';
+import { within } from '../../../within.js';
+import { deleteMine, mineOf, readMine, type MineAnswer, type MineRow } from './scenarioServer.js';
+import { NOTHING_SAVED, YOUR_SCENARIOS } from '../startWords.js';
+import { LoadProblem, Placeholder, PlaceholderFrame } from '../../shared/Loading.js';
 
 /** A row of the list: a scenario the browser keeps, the server holds, or both. */
 export interface YourRow {
@@ -55,10 +59,30 @@ export interface YourScenariosProps {
   onDuplicate: (row: YourRow) => void;
 }
 
+/** The start screen waits only as long for the visitor's list as for a scenario. */
+export function readYourScenarios(signal: AbortSignal): Promise<MineAnswer | null> {
+  return within(readMine, { signal }).catch(() => null);
+}
+
+/** A failed read says so even beside local rows. Only an answer can say there are none. */
+export function MineStatus({ mine, empty, retry }: {
+  mine: MineAnswer | null | undefined;
+  empty: boolean;
+  retry: () => void;
+}) {
+  if (mine === null) return <LoadProblem message="Your scenarios on this server did not load." onRetry={retry} />;
+  if (!empty) return null;
+  if (mine === undefined) return (
+    <PlaceholderFrame phase="placeholder"><Placeholder box="your-scenarios" className={styles.waitingRow} /></PlaceholderFrame>
+  );
+  return <p className={styles.emptyRow}>{NOTHING_SAVED}</p>;
+}
+
 /** The Your scenarios list. */
 export function YourScenarios({ onOpen, onDuplicate }: YourScenariosProps): JSX.Element {
   const [kept, setKept] = React.useState<KeptScenario[]>(() => listKept());
-  const [mine, setMine] = React.useState<{ visitor: boolean; limit: number; rows: MineRow[] } | null>(null);
+  // Undefined while waiting, null on failure. A list the page came with needs no further read.
+  const [mine, setMine] = React.useState<MineAnswer | null | undefined>(() => mineOf(takeBootAnswer('/scenarios/mine')) ?? undefined);
   const [active, setActive] = React.useState(0);
   const [menuFor, setMenuFor] = React.useState<string | null>(null);
   const [asking, setAsking] = React.useState<YourRow | null>(null);
@@ -69,12 +93,14 @@ export function YourScenarios({ onOpen, onDuplicate }: YourScenariosProps): JSX.
   const cookies = typeof navigator === 'undefined' || navigator.cookieEnabled !== false;
 
   React.useEffect(() => {
+    if (mine !== undefined) return;
     const controller = new AbortController();
-    void readMine(controller.signal).then((answer) => {
-      if (!controller.signal.aborted) setMine(answer);
+    void readYourScenarios(controller.signal).then((answer) => {
+      if (controller.signal.aborted) return;
+      setMine(answer);
     });
     return () => controller.abort();
-  }, []);
+  }, [mine]);
 
   // A row's More closes by Escape and by a press outside it.
   React.useEffect(() => {
@@ -125,12 +151,11 @@ export function YourScenarios({ onOpen, onDuplicate }: YourScenariosProps): JSX.
   return (
     <section className={styles.start} aria-labelledby={`${id}-heading`}>
       <h3 id={`${id}-heading`} className={styles.heading}>
-        Your scenarios{saved >= limit ? ` · ${saved} of ${limit}` : ''}
+        {YOUR_SCENARIOS}{saved >= limit ? ` · ${saved} of ${limit}` : ''}
       </h3>
       {!cookies && <p className={styles.second}>This browser keeps no cookie, so nothing can be saved to it. Download keeps your work.</p>}
-      {rows.length === 0 ? (
-        <p className={styles.emptyRow}>Nothing saved in this browser. A scenario you save shows here.</p>
-      ) : (
+      <MineStatus mine={mine} empty={rows.length === 0} retry={() => setMine(undefined)} />
+      {rows.length > 0 && (
         <div
           ref={list}
           role="listbox"

@@ -30,49 +30,74 @@
     clip-path: none;
   }
 
-  .boot-row {
-    block-size: var(--frame-row-height);
+  /* === THE PAGE BEFORE THE DASHBOARD DRAWS ===
+     The boxes of the dashboard's own shell (App.module.scss): the site's
+     header, and under it the opening tab's frame where the tab's panel
+     stands, so the dashboard's first drawing lands in the same places. */
+  .boot-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
     background: var(--bg-deep);
-    border-block-end: var(--frame-rule-width) solid var(--edge-control);
+    color: var(--text-1);
   }
 
-  .boot-row-inner,
+  .boot-main {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .boot-frame {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  /* The line over a saved run, taken away earlier in this session (index.html). */
+  :root[data-saved-line-away] .boot-frame > [data-saved-line] { display: none; }
+  /* What only the browser knows of (index.html) stands in the frame's place: the wait of a launch that opened this page,
+     or, where the server finds no run by its cookie, the wait for the one this tab knows of. The rules win over the frames' own. */
+  .boot-frame > :is([data-launch], [data-near]) { display: none; }
+  :root[data-launch] .boot-frame:has(> [data-launch]) > :not([data-launch]),
+  :root[data-run-near]:not([data-launch]) .boot-frame:has(> [data-near]) > :not([data-near]) { display: none !important; }
+  :root[data-launch='run'] .boot-frame > [data-launch='run'],
+  :root[data-launch='press'] .boot-frame > [data-launch='press'],
+  :root[data-run-near='run']:not([data-launch]) .boot-frame > [data-near='run'],
+  :root[data-run-near='twin']:not([data-launch]) .boot-frame > [data-near='twin'] {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+  }
+  /* The run's status line stands at the page's foot, however short the words over it are. */
+  .boot-frame > div > [data-placeholder-box='run-status'] { margin-block-start: auto; }
+
+  /* The page's script did not load: its line stands in the frame's place, and
+     the page is as tall as its words, so the analytics control under it shows. */
+  .boot-failed:not([hidden]) ~ .boot-frame { display: none; }
+  .boot-shell:has(.boot-failed:not([hidden])) { height: auto; }
+  /* Until then the control waits for the dashboard's foot, which takes it. */
+  #app:has(.boot-failed[hidden]) ~ .pcc-shell { display: none; }
+
   .boot-failed {
+    box-sizing: border-box;
+    inline-size: 100%;
     max-inline-size: calc(var(--frame-column) + 2 * var(--frame-side-padding));
     margin-inline: auto;
     padding-inline: var(--frame-side-padding);
   }
 
-  .boot-row-inner {
-    display: flex;
-    align-items: center;
-    block-size: 100%;
-  }
-
-  .boot-home {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--frame-gap);
-    min-block-size: var(--frame-target-size);
-    min-inline-size: var(--frame-target-size);
-    color: var(--text-1);
-    font: 600 var(--font-read)/1.4 var(--mono);
-    letter-spacing: 0.08em;
-    text-decoration: none;
-  }
-
-  .boot-home img,
   .boot-failed svg {
     flex: none;
     inline-size: var(--frame-glyph-size);
     block-size: var(--frame-glyph-size);
-  }
-
-  .boot-wordmark { display: none; }
-  .boot-wordmark span { color: var(--amber); }
-  @media (min-width: 430px) {
-    .boot-wordmark { display: inline; }
   }
 
   .boot-failed:not([hidden]) {

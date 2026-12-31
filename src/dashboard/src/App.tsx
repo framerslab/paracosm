@@ -61,7 +61,7 @@ import { ServerFactsProvider, useServerFacts } from './components/quickstart/fir
 import { NO_CHANGE_SAVED, OPEN_NO_CHANGE, OPEN_WITH_CHANGE } from './components/quickstart/first-screen/words';
 import { withEdit, type EditRequest } from './components/studio/editScenario';
 import { TAB_NAMES } from './components/layout/frameWords';
-import { lazyTab } from './components/layout/lazyTab';
+import { LibraryTab, loadTabsWhenIdle, ReportView, SettingsPanel, StudioTab, SwarmViz, tabNear } from './tabCode';
 import { ProviderErrorBanner } from './components/layout/ProviderErrorBanner';
 // Toolbar merged into TopBar
 import { SimView } from './components/sim/SimView';
@@ -90,13 +90,14 @@ import { noteLinkOrigin } from './components/chat/chatEvents';
 import { namedVerdict } from './components/shared/leaderNames';
 import { holdsPeople } from './components/chat/chatRun';
 import { useTalkBeside, type TalkKey } from './components/chat/useTalkBeside';
-import type { SettingsPanelProps } from './components/settings/SettingsPanel';
 import type { WipeOutcome } from './components/settings/StoredData';
 import { markKeyRefused } from './components/settings/refusedKeys';
-import type { StudioTabProps } from './components/studio/StudioTab';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
 import { PageFoot } from './components/layout/PageFoot';
-import { RunStatusBar, RunStatusBarPlaceholder } from './components/layout/RunStatusBar';
+import { FEED_FAILURE_HOLD_MS } from './components/layout/lazyTab';
+import { LoadingPlace, useHeldFor } from './components/shared/Loading';
+import { RunStatusBar } from './components/layout/RunStatusBar';
+import { RunStatusBarPlaceholder } from './components/layout/RunStatusBarPlaceholder';
 import { ToastProvider, useToast } from './components/shared/Toast';
 import { ShortcutsOverlay } from './components/shared/ShortcutsOverlay';
 import { HowItWorksCard } from './components/quickstart/first-screen/HowItWorksCard';
@@ -125,19 +126,6 @@ import {
 } from './tab-routing';
 import styles from './App.module.scss';
 import { endOnePressWait, onePressAsked, readExamples, RUN_KEY_PRESSED_AT } from './components/quickstart/first-screen/onePress';
-
-const ReportView = lazyTab(() => import('./components/reports/ReportView'), 'ReportView');
-const StudioTab = lazyTab<StudioTabProps, 'StudioTab'>(
-  () => import('./components/studio/StudioTab'), 'StudioTab',
-);
-const SwarmViz = lazyTab(() => import('./components/viz/SwarmViz'), 'SwarmViz');
-type LibraryTabProps = NonNullable<Parameters<typeof import('./components/library/LibraryTab').LibraryTab>[0]>;
-const LibraryTab = lazyTab<LibraryTabProps, 'LibraryTab'>(
-  () => import('./components/library/LibraryTab'), 'LibraryTab',
-);
-const SettingsPanel = lazyTab<SettingsPanelProps, 'SettingsPanel'>(
-  () => import('./components/settings/SettingsPanel'), 'SettingsPanel',
-);
 
 // Scenario context available to all components. Exported so SSR tests
 // can wrap their renders with a stubbed scenario value without booting
@@ -520,6 +508,8 @@ function AppContent() {
     const href = createDashboardTabHref(window.location.href, tab);
     window.history.replaceState(window.history.state, '', tab === 'quickstart' && runSectionRef.current === 'twin' ? createRunSectionHref(href, 'twin') : href);
   }, []);
+  // The other tabs' code is asked for once this one is up, so a press shows its tab at once.
+  useEffect(() => loadTabsWhenIdle(), []);
   // The back and forward keys can reach an entry another tab wrote (Chat
   // keeps one an opened person): the tab follows the address, which is left
   // as it is for that tab to read. Only the browser's own steps count; the
@@ -1280,9 +1270,9 @@ function AppContent() {
   // already connected → SimView falls into the empty Watch state for 2-5s while the server queues + emits the first
   // event. The flag clears in a useEffect once the first event lands
   // OR after a 30s safety timeout so a stuck launch doesn't pin the
-  // spinner forever.
+  // spinner forever. A saved run's page opens on that run, whatever launch the flag was left by.
   const [launching, setLaunching] = useState(() => {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined' || replaySessionId !== null) return false;
     try { return window.localStorage.getItem('paracosm:launchPending') === '1'; }
     catch { return false; }
   });
@@ -1775,9 +1765,18 @@ function AppContent() {
   const refreshSaved = serverFacts.sessions.refresh;
   const savedRowsOwed = twinLinkId !== null && savedRowsStatus === 'error';
   useEffect(() => {
-    if (!savedRowsOwed) return;
-    const timer = window.setInterval(() => { void refreshSaved(); }, SAVED_LIST_RETRY_MS);
-    return () => window.clearInterval(timer);
+    if (!savedRowsOwed) return undefined;
+    let left = false;
+    let timer: number | undefined;
+    // Each request waits for the one before it: a newer one would make the answer of a slow one void.
+    const askLater = () => {
+      timer = window.setTimeout(() => { void refreshSaved().finally(() => { if (!left) askLater(); }); }, SAVED_LIST_RETRY_MS);
+    };
+    askLater();
+    return () => {
+      left = true;
+      window.clearTimeout(timer);
+    };
   }, [savedRowsOwed, refreshSaved]);
   // Opens a saved twin in this page, with focus on its Result. The entry it leaves names the saved run it showed, so Back
   // finds it; one that showed a run kept nowhere is replaced.
@@ -2121,6 +2120,10 @@ function AppContent() {
   const showTwinUsage = showsDigitalTwin && twinUsageShown(twinLaunchHeld, twinAcknowledged);
   const showStatusCost = showsDigitalTwin ? showTwinUsage : showPairUsage;
   const phoneHead = useMediaQuery('(width < 600px)');
+  // The feed has failed long enough for the tab to say so: nothing else on the page waits for its run then.
+  const feedFailing = useHeldFor(sse.status === 'error', FEED_FAILURE_HOLD_MS);
+  /** Whether the tab in view shows the run, and says itself when the run does not come. */
+  const tabTellsOfRun = activeTab === 'sim' || activeTab === 'reports' || activeTab === 'viz' || activeTab === 'chat';
   // On a phone the conversation covers the run whole, so no key and no screen reader reaches the run under it.
   const runCovered = talk.shown && phoneHead;
   // On a phone a saved run's result stands in its saved-run line, so one line stands over the field and not two (#594).
@@ -2379,6 +2382,7 @@ function AppContent() {
 
   return (
     <BranchesProvider>
+    <LoadingPlace.Provider value={activeTab}>
     <DashboardNavigationContext.Provider value={navigateTab}>
      <RunStartContext.Provider value={showNewRun}>
       <ScenarioContext.Provider value={scenario}>
@@ -2399,12 +2403,14 @@ function AppContent() {
               onDismiss={() => setBannerDismissed(true)}
             />
           ) : null}
-          {activeTab !== 'sim' && replaySessionId && sse.status === 'replay_not_found' ? (
+          {/* Watch and Visualization say it in their own panels. */}
+          {activeTab !== 'sim' && activeTab !== 'viz' && replaySessionId && sse.status === 'replay_not_found' ? (
             <ReplayNotFoundBanner replaySessionId={replaySessionId} />
           ) : null}
           <TopBar
             activeTab={activeTab}
             onTabChange={changeFrameTab}
+            onTabNear={tab => tabNear(tab, { ownRun: runExists })}
             scenario={scenario}
             hasEvents={Object.values(gameState.actors).some(actor => actor.events.length > 0)}
             onSave={menuSave}
@@ -2635,7 +2641,7 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch || cohortWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch || cohortWatch ? watchPlayhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} talk={talkKey} />
+                  <SwarmViz key={shownRun} state={gameState} feed={{ read: sse.feedRead, failed: sse.status === 'error', missing: sse.status === 'replay_not_found', retry: sse.reconnect }} startingColony={pairWatch || cohortWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch || cohortWatch ? watchPlayhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} talk={talkKey} />
                 </section>
               )}
 
@@ -2816,7 +2822,7 @@ function AppContent() {
                   liveRunKey={replaySessionId ? null : sse.runKey}
                   savedRunMissing={sse.status === 'replay_not_found'}
                   savedRunRead={sse.replayDone}
-                  savedRunFailed={replayOnScreen !== null && sse.status === 'error'}
+                  savedRunFailed={replayOnScreen !== null && feedFailing}
                   onRetrySavedRun={sse.reconnect}
                   feedRead={sse.feedRead}
                   onChatUsage={handleChatUsage}
@@ -2854,12 +2860,12 @@ function AppContent() {
             </main>
             <PageFoot />
           </div>
-          {/* A saved run on Watch or Reports brings the run status line with
-              it: while the run loads, the line's box holds its place, so the
-              panel above keeps its height when the run arrives. */}
-          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && sse.status !== 'error' && !sse.feedRead &&
-            (activeTab === 'sim' || activeTab === 'reports') &&
-            <RunStatusBarPlaceholder tab={activeTab === 'sim' ? 'SimView' : 'ReportView'} />}
+          {/* A saved run brings the run status line with it, under every tab:
+              while the run loads, the line's box holds its place, so the
+              panel above keeps its height when the run arrives. A run that
+              fails or is slow is told by the tab that shows it, else here. */}
+          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && !(feedFailing && tabTellsOfRun) && !sse.feedRead &&
+            <RunStatusBarPlaceholder failed={feedFailing} onRetry={tabTellsOfRun ? undefined : sse.reconnect} />}
           {runExists && <RunStatusBar
             progress={{
               gameState: showsDigitalTwin ? twinState : gameState,
@@ -2930,6 +2936,7 @@ function AppContent() {
       </ScenarioContext.Provider>
      </RunStartContext.Provider>
     </DashboardNavigationContext.Provider>
+    </LoadingPlace.Provider>
     </BranchesProvider>
   );
 }

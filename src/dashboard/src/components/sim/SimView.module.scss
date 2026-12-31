@@ -487,6 +487,9 @@
     animation: watch-arrival var(--watch-fade-duration) ease-out;
   }
 
+  // The turn a run opens on stands at once.
+  .watchRest[data-watch-motion='none'] :is(.watchDecision, .watchCrisis) { animation: none; }
+
   // A turn that comes by playback: its crisis cards slide in with a strong
   // ease-out and its decisions follow, all well inside the turn's hold. A
   // turn jumped to by its mark keeps the short fade above.

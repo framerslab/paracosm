@@ -1,0 +1,108 @@
+// The sizes of what stands in Visualization's boxes while its run is on its
+// way; the boxes are the tab's own (SwarmViz, VizField and VizTimeline). A
+// rule over one of the tab's own names its class twice, so it stands
+// whichever sheet loads last.
+
+.row {
+  // The keys' height: 44 px and an edge, and 44 px in all on a phone.
+  --viz-key: 46px;
+
+  display: flex;
+  min-inline-size: 0;
+  overflow: hidden;
+
+  @media (max-width: 480px) { --viz-key: 44px; }
+}
+
+// A phone's head holds the pair's two names as keys, over the turn and the people.
+.head.head {
+  @media (width < 600px) { min-block-size: 66px; }
+}
+
+// The views' names in the row's free room, as the pills stand (GridModePills.tsx).
+.views {
+  display: flex;
+  flex: 1 0 auto;
+  min-block-size: var(--viz-key);
+  overflow: hidden;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+
+  > span {
+    display: flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 14px;
+    color: var(--text-1);
+    font: 600 var(--viz-read-size)/1.5 var(--sans);
+    white-space: nowrap;
+
+    + span { border-inline-start: 1px solid var(--edge-control); }
+  }
+
+  // A phone's row holds a menu in their place.
+  @media (max-width: 480px) { display: none; }
+}
+
+.menu.menu {
+  display: none;
+  flex: 1 1 auto;
+  block-size: var(--viz-key);
+
+  @media (max-width: 480px) { display: block; }
+}
+
+.key {
+  flex: none;
+  inline-size: 44px;
+  block-size: var(--viz-key);
+}
+
+.select {
+  flex: none;
+  inline-size: 118px;
+  block-size: var(--viz-key);
+
+  @media (max-width: 599px) { inline-size: 80px; }
+}
+
+// From 900 px the row holds Turn story, Diff and Help too.
+.wide.wide {
+  flex: none;
+  inline-size: 92px;
+  block-size: var(--viz-key);
+
+  @media (max-width: 899.98px) { display: none; }
+}
+
+// A phone shows one colony at a time.
+.second.second {
+  @media (width < 600px) { display: none; }
+}
+
+.line {
+  block-size: 54px;
+
+  @media (max-width: 899.98px) { block-size: 44px; }
+}
+
+.keys {
+  inline-size: 148px;
+  block-size: 44px;
+
+  @media (max-width: 899.98px) { inline-size: 140px; }
+}
+
+.keyRow.keyRow {
+  @media (width < 600px) { display: none; }
+}
+
+.keyLine {
+  // The marks' names and the keyboard's keys: two lines, three on a tablet.
+  flex: 1 1 auto;
+  block-size: 50px;
+
+  @media (max-width: 899.98px) { block-size: 69px; }
+  @media (max-width: 767.98px) { block-size: 94px; }
+}

@@ -129,6 +129,8 @@ const PAGES = [
   // Chat's example run: the record the page reads when it opens with no run.
   ['/chat-example-run.json', 'application/json', '"systems_snapshot"'],
   ['/sim', 'text/html', '<div id="root">'],
+  // A tab's own frame stands in the page before any script: the package holds the frames the build drew.
+  ['/sim?tab=studio', 'text/html', '<section class="boot-frame" data-boot-frame'],
   ['/brand/landing.css', 'text/css', null],
   // The one header of every page: the server writes it into the landing page from this module.
   ['/', 'text/html', '<header class="sh-bar" role="banner" data-page="landing"'],

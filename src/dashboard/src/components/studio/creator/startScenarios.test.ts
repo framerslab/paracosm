@@ -8,15 +8,13 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { checkScenarioText } from './scenarioCheck.js';
 import { formatJson, pathAt, pathKey, placeOfOffset, readJson } from './jsonLines.js';
+import { BUILTIN_STARTS, figuresLine } from './builtinStarts.js';
 import {
   BLANK_SCENARIO_TEXT,
-  BUILTIN_STARTS,
   TEMPLATE_SCENARIO_TEXT,
   copyAsItsSource,
   copyOfScenario,
-  figuresOf,
   scenarioText,
-  summaryOf,
 } from './startScenarios.js';
 
 const scenarioFile = (name: string) => JSON.parse(readFileSync(new URL(`../../../../../../scenarios/${name}`, import.meta.url), 'utf-8')) as Record<string, any>;
@@ -38,11 +36,18 @@ test('the Template is the file beside the scenario schema and has no problem', (
   assert.deepEqual(checkScenarioText(TEMPLATE_SCENARIO_TEXT).problems, []);
 });
 
-test('the built-ins are every scenario file in scenarios/, by id and name, in the list\'s order', () => {
+test('the built-ins are every scenario file in scenarios/, with the words of each row as its file has them, in the list\'s order', () => {
   const files = ['mars.json', 'lunar.json', 'submarine.json', 'atlas-lab.json', 'corporate-quarterly.json', 'dual-superintelligence-council.json', 't2d-glp1-protocol.json', 'product-first-week.json'];
   assert.deepEqual(BUILTIN_STARTS, files.map((file) => {
     const scenario = scenarioFile(file);
-    return { id: scenario.id, name: scenario.labels.name };
+    return {
+      id: scenario.id,
+      name: scenario.labels.name,
+      summary: scenario.labels.summary.trim(),
+      people: scenario.setup.defaultPopulation,
+      departments: scenario.departments.length,
+      turns: scenario.setup.defaultTurns,
+    };
   }));
   // A scenario file added to scenarios/ needs a row: the folder holds these files and the knowledge two of them name.
   const shipped = readdirSync(new URL('../../../../../../scenarios/', import.meta.url))
@@ -79,13 +84,11 @@ test('a copy nobody has changed reads as the version it was made from, and one w
   assert.equal(copyAsItsSource('{ "id": ', mars), '{ "id": ', 'text that does not parse is left as it is');
 });
 
-test('a row\'s figures and summary are read from the scenario\'s own file', () => {
-  assert.equal(figuresOf(scenarioFile('mars.json')), '100 people · 5 departments · 6 turns');
-  assert.equal(figuresOf(scenarioFile('t2d-glp1-protocol.json')), '1 person · 5 departments · 6 turns');
-  assert.equal(figuresOf(scenarioFile('product-first-week.json')), '1 person · 5 departments · 4 turns');
-  assert.equal(summaryOf(scenarioFile('mars.json')), 'Two leaders decide how a Mars colony uses its people and supplies.');
-  assert.equal(figuresOf({ setup: {}, departments: [] }), null);
-  assert.equal(summaryOf({ labels: {} }), null);
+test('a row\'s figures read as Run writes them', () => {
+  const line = (id: string) => figuresLine(BUILTIN_STARTS.find(start => start.id === id)!);
+  assert.equal(line('mars-genesis'), '100 people · 5 departments · 6 turns');
+  assert.equal(line('t2d-glp1-protocol'), '1 person · 5 departments · 6 turns');
+  assert.equal(figuresLine({ people: 1_200, departments: 1, turns: 1 }), '1,200 people · 1 department · 1 turn');
 });
 
 test('the reader knows the part a caret stands in and the place of an offset', () => {

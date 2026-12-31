@@ -53,6 +53,13 @@ export const SITE_ANALYTICS_FILE = 'site-analytics.json';
 /** The element id of the bar's configuration in a page; assets/consent/consent.js reads it. */
 export const CONSENT_CONFIG_ID = 'paracosm-consent-config';
 
+/**
+ * The script that dresses the header on a few days of the year. The hosted
+ * demo's edge answers it, with nothing in it on every other day; a server
+ * with no edge before it answers it empty (server-app.ts).
+ */
+export const SEASON_SCRIPT = '/season.js';
+
 /** The ids the bar's script loads Google Analytics and Clarity with; an empty id loads nothing. */
 export interface SiteAnalyticsIds {
   /** The Google Analytics 4 measurement id, `G-` and capitals or digits. */
@@ -120,7 +127,8 @@ export interface SiteAnalyticsPage {
 /**
  * Adds the consent bar to a page just before its `</head>`: its
  * configuration (a JSON script element, which runs nothing), its stylesheet
- * and its deferred script. It puts `data-clarity-mask="True"` on `<body>`:
+ * and its deferred script, and after it {@link SEASON_SCRIPT}, which no other
+ * script waits for. It puts `data-clarity-mask="True"` on `<body>`:
  * Clarity masks the text and images of a marked element and everything
  * inside it, whatever the project's masking mode
  * (https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-masking).
@@ -143,6 +151,8 @@ export function withSiteAnalytics(html: string, page: SiteAnalyticsPage): string
     `<script type="application/json" id="${CONSENT_CONFIG_ID}">${config}</script>`,
     `<link rel="stylesheet" href="/brand/consent/consent.css?v=${version}">`,
     `<script defer src="/brand/consent/consent.js?v=${version}"></script>`,
+    // Async, since a deferred script holds back the page's own module scripts until it is in.
+    `<script async src="${SEASON_SCRIPT}"></script>`,
     ...(page.missingKind ? ['<script type="module" src="/assets/site-events.js"></script>'] : []),
   ];
   const tagged = `${html.slice(0, headEnd)}${tags.join('\n')}\n${html.slice(headEnd)}`;
