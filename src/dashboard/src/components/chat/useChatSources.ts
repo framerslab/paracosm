@@ -3,7 +3,12 @@
  * record, and the hour's free messages.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { bootAnswer, earlyFetch } from '../../earlyAnswers';
 import type { ChatSourceEvent } from './chatRun';
+
+/** Where the example run's record and the hour's free messages are read. */
+export const EXAMPLE_RUN_ADDRESS = '/chat-example-run.json';
+export const CHAT_COUNT_ADDRESS = '/rate-limit';
 
 /** The example run's record, as the build ships it at /chat-example-run.json. */
 export interface ChatExampleRecord {
@@ -41,6 +46,9 @@ export function isChatExampleRecord(value: unknown): value is ChatExampleRecord 
 // again for another run reads the one already fetched.
 let heldRecord: ChatExampleRecord | null = null;
 
+/** Whether the page holds the example run's record already. */
+export const exampleRunHeld = (): boolean => heldRecord !== null;
+
 /**
  * The example run's record, fetched once it is wanted: when Chat is the
  * open tab and shows no run of the visitor's. The home page never asks for
@@ -57,7 +65,7 @@ export function useChatExampleRun(wanted: boolean): { state: ChatExampleState; r
     if (!wanted || state.status !== 'idle' || asking.current) return;
     asking.current = true;
     setState({ status: 'loading' });
-    fetch('/chat-example-run.json')
+    earlyFetch(EXAMPLE_RUN_ADDRESS)
       .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then((record: unknown) => {
         if (!isChatExampleRecord(record)) throw new Error('not a run record');
@@ -133,13 +141,22 @@ function retryAfter(failures: number): number {
  * before any question, in a read that spends no message. Null until the
  * figures arrive, and where the server sets no limit: the screen then shows
  * no line, never a guessed number. Each answer brings the figures again.
+ * A page that opens on Chat starts from the count the server wrote into it,
+ * where it wrote one, and reads none until that hour ends.
  *
  * @param wanted Whether Chat is the open tab.
+ * @returns The figures, and `asked`: true while the first read of them is out, so the screen keeps their line's place.
  */
-export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | null; setAllowance: (next: ChatAllowance, refusal?: boolean) => void } {
-  const [allowance, hold] = useState<ChatAllowance | null>(null);
+export function useChatAllowance(wanted: boolean): {
+  allowance: ChatAllowance | null;
+  asked: boolean;
+  setAllowance: (next: ChatAllowance, refusal?: boolean) => void;
+} {
+  const [written] = useState(() => (wanted ? readAllowance((bootAnswer('/rate-limit') as { chat?: unknown } | null | undefined)?.chat) : null));
+  const [allowance, hold] = useState<ChatAllowance | null>(written);
+  const [asked, setAsked] = useState(written === null);
   /** The hour the last read that arrived was for: null before any, so the first open reads. */
-  const readFor = useRef<number | null>(null);
+  const readFor = useRef<number | null>(written === null ? null : 0);
   const [hour, setHour] = useState(0);
   /** Reads that failed in a row: each one puts the next further off. */
   const [failures, setFailures] = useState(0);
@@ -150,10 +167,11 @@ export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | 
     if (!wanted || readFor.current === hour) return undefined;
     let left = false;
     let retry: number | undefined;
-    fetch('/rate-limit')
+    earlyFetch(CHAT_COUNT_ADDRESS)
       .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then((answer: { chat?: unknown } | null) => {
         if (left) return;
+        setAsked(false);
         const read = readAllowance(answer?.chat);
         // A read made because an hour ended, answered with that same hour's figures: this
         // browser's clock runs ahead of the server's. It is made again shortly, like a failed
@@ -169,7 +187,9 @@ export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | 
       })
       .catch(() => {
         // The line stays as it was, and the read is made again while Chat is open.
-        if (!left) retry = window.setTimeout(() => setFailures(count => count + 1), retryAfter(failures));
+        if (left) return;
+        setAsked(false);
+        retry = window.setTimeout(() => setFailures(count => count + 1), retryAfter(failures));
       });
     return () => {
       left = true;
@@ -187,7 +207,7 @@ export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | 
     return () => window.clearTimeout(timer);
   }, [wanted, resetAt]);
 
-  return { allowance, setAllowance };
+  return { allowance, asked, setAllowance };
 }
 
 /**

@@ -28,7 +28,7 @@ import { markRunLaunchHandoff } from '../../scenario-sync';
 import { keepTabRun, readTabRun, tabRunHeader } from '../../tab-run';
 import { markKeyRefused } from '../settings/refusedKeys';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
-import { atLimitAfter, atLimitReset } from './first-screen/words';
+import { TWIN_HEADING, TWIN_LEAD, atLimitAfter, atLimitReset } from './first-screen/words';
 import styles from './QuickstartView.module.scss';
 
 /**
@@ -39,10 +39,6 @@ const TwinCard = lazyTab<InterventionDemoCardProps, 'InterventionDemoCard'>(
   () => import('../digital-twin/InterventionDemoCard'),
   'InterventionDemoCard',
 );
-
-/** The Digital twin tab's heading and lead. */
-const TWIN_HEADING = 'Digital twin';
-const TWIN_LEAD = 'Test one change on one person or organisation and read how they respond, turn by turn.';
 
 export interface QuickstartViewProps {
   entry: RunEntry | null;

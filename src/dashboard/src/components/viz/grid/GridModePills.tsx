@@ -15,6 +15,9 @@ const MODES: { key: GridMode; label: string; hint: string }[] = [
   { key: 'divergence', label: 'Divergence', hint: 'Who is alive in one colony and dead in the other' },
 ];
 
+/** The views' names in their order, for the tab's placeholder. */
+export const GRID_MODE_NAMES: readonly string[] = MODES.map(mode => mode.label);
+
 function interpolate(
   template: string,
   labels: { person: string; people: string; Person: string; People: string },

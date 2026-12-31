@@ -127,6 +127,15 @@ export const trying = 'Trying…';
 /** The placeholder name the loading shape is drawn over; never shown. */
 export const LOADING_NAME = 'Scenario name';
 
+/** The premise a loading shape is drawn over, about as long as a built-in scenario's own; the shape alone shows, never the words. */
+export const LOADING_PREMISE = 'First permanent colony, one hundred people in hostile terrain. The visionary bets on bold experimentation, the engineer on proven systems. Their traits shape every crisis call they make.';
+
+/* The Digital twin tab. */
+
+/** The tab's heading and lead. */
+export const TWIN_HEADING = 'Digital twin';
+export const TWIN_LEAD = 'Test one change on one person or organisation and read how they respond, turn by turn.';
+
 /* The leaders (a pair). */
 
 /** A leader's place figure as a screen reader says it: "Leader 1". */
@@ -642,6 +651,9 @@ export const CHOOSE_WHEN_ONLINE = 'You are offline. Choose it again when you are
 
 /** The key on the prompt's last line that opens the prompt's full text. */
 export const READ_WHOLE_SCENARIO = 'Read the whole scenario';
+
+/** The key beside the scenario's name that goes to the brief. */
+export const GO_WRITE = 'Write your own';
 
 /** What the reader says its text is: a compiled scenario's brief, or the premise its file states. */
 export const FROM_COMPILED_BRIEF = 'The brief this scenario was compiled from.';

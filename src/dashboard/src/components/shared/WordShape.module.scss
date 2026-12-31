@@ -1,0 +1,8 @@
+@use './placeholder' as *;
+
+// The words give the bar its length and its lines, and stand in no text of the page.
+.words {
+  @include loading-shape;
+
+  &::before { content: attr(data-words); }
+}

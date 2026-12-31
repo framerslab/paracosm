@@ -9,6 +9,7 @@
  */
 import { useId, useRef, useState } from 'react';
 import type { ModelChoice } from '../../hooks/useLastLaunchConfig';
+import { WordShape } from '../shared/WordShape';
 import { KeyRow, useNextFocus } from './KeyRow';
 import { profileSearches } from './modelTiers';
 import { DEFAULT_PROFILE, type ServerKeys } from './runChoices';
@@ -46,7 +47,8 @@ export function WebSearch({ keys, choice, onChoose, server, runs }: WebSearchPro
   const serverKeys: NonNullable<ServerKeys['keys']> = (server.status === 'ready' && !server.hostedDemo && server.keys) || {};
   const savedHere = SEARCHERS.some(name => keys.saved(name) !== undefined);
   const hasKey = !free && (savedHere || !!serverKeys.brave || SEARCHERS.some(name => serverKeys[name]));
-  const waiting = !savedHere && server.status === 'loading';
+  // A search key of the tab's own settles nothing by itself: a free run searches with none.
+  const waiting = server.status === 'loading' && (!savedHere || runs.by === 'unknown');
   const never = !profileSearches(choice.profileId ?? DEFAULT_PROFILE);
   const on = hasKey && !never && choice.webSearch === true;
 
@@ -54,6 +56,8 @@ export function WebSearch({ keys, choice, onChoose, server, runs }: WebSearchPro
     : never ? SEARCH_NEVER
       : !hasKey ? `${SEARCH_DOES} ${SEARCH_NEEDS_KEY}`
         : on ? `${SEARCH_DOES} ${SEARCH_BILLED}` : SEARCH_DOES;
+  // While the server has not answered, a key of the tab's own rules the free runs out, and the profile alone can settle the line.
+  const lineWaits = waiting && !(runs.by === 'own' && never);
 
   const hasRow = (name: KeyName) => keys.saved(name) !== undefined || (!free && !!serverKeys[name]);
   const opened = open && !free;
@@ -84,7 +88,7 @@ export function WebSearch({ keys, choice, onChoose, server, runs }: WebSearchPro
     <section ref={root} role="group" aria-labelledby={headingId} className={styles.search} data-testid="settings-search">
       <div className={styles.sectionHead}>
         <h2 id={headingId} className={styles.heading} data-text="heading" tabIndex={-1}>{WEB_SEARCH}</h2>
-        {waiting ? <span className={styles.switchShape} aria-hidden="true" /> : hasKey ? (
+        {waiting ? runs.by === 'own' && <span className={styles.buttonRoom}><WordShape words={ADD_SEARCH_KEY} /></span> : hasKey ? (
           <button
             type="button"
             role="switch"
@@ -100,7 +104,9 @@ export function WebSearch({ keys, choice, onChoose, server, runs }: WebSearchPro
           </button>
         ) : others.length > 0 && addKey}
       </div>
-      {!waiting && <p id={lineId} className={styles.quietLine}>{line}</p>}
+      <p id={lineId} className={styles.quietLine}>
+        {lineWaits ? <WordShape words={runs.by === 'own' ? `${SEARCH_DOES} ${SEARCH_NEEDS_KEY}` : SEARCH_FREE} /> : line}
+      </p>
       {transport && <p id={noticeId} role="status" className={styles.transport}>{transport}</p>}
       <div id={listId} className={`${styles.rows} ${styles.services}`}>
         {rows.map(({ name, label, does, keys: keyPage }) => (

@@ -208,8 +208,20 @@
   font-size: var(--font-read);
 }
 
-.shape {
-  @include loading-shape;
+// Where a control that waits will stand: its height and the room at its sides, under a bar in place of its word.
+.buttonRoom {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--frame-target-size);
+  padding-inline: 13px;
+  font: 400 var(--font-read)/1.4 var(--sans);
+  white-space: nowrap;
+}
+
+// A key's field with its button, while neither can be used: one block, as tall as they are.
+.fieldShape {
+  flex: 1 1 0;
+  block-size: var(--frame-target-size);
 }
 
 .button {
@@ -1039,13 +1051,6 @@
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
-}
-
-.switchShape {
-  @include placeholder-tone;
-  inline-size: 48px;
-  block-size: 26px;
-  margin-block: 9px;
 }
 
 .waitingServices {

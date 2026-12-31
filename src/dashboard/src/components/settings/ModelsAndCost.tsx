@@ -29,6 +29,7 @@ import {
   BILLS_NOTHING, CHANGED, COST_AND_QUALITY, DEFAULT_MODEL, FREE_RUN_MODELS, HOLDS_FROM_NEXT, MODELS_AND_COST, NO_VERDICT, NOT_COUNTED,
   notOfferedWords, oneModelWords, PRICES_ARE, PUT_BACK, ROLE_WORDS, rolesMoved, RUN_ON_SCREEN_COST, RUNS_ON_LEADERS_MODEL,
 } from './settingsWords';
+import { ModelsWaiting } from './SettingsWaiting';
 import styles from './SettingsScreen.module.scss';
 
 /** The run on screen as this panel reads it, for a run whose costs the page may show. */
@@ -78,9 +79,6 @@ function roleCosts({ cost, verdict }: RunOnScreen): Record<Role, RoleCost> {
     verdict: spent('verdict') !== undefined ? figure('verdict') : { words: judged ? NOT_COUNTED : verdict ? NO_VERDICT.toLowerCase() : '' },
   };
 }
-
-/** The width a model's name takes while it is not known, under a bar of its own line. */
-const MODEL_SHAPE = 'a model’s name';
 
 /** One role's row of the table: a table's row where the panel is wide, a block where it is narrow. */
 function RoleRow({ role, line, aside, model, priced, prices, cost, share }: {
@@ -271,11 +269,6 @@ export function ModelsAndCost({ choice, onChoose, runs, listed, label, freeModel
         {runs.by === 'local' && <p className={`${styles.total} ${styles.quiet}`}>{BILLS_NOTHING}</p>}
       </div>
       {free && <p className={styles.quietLine}>{FREE_RUN_MODELS}</p>}
-      {waiting && (
-        <div className={styles.choices} aria-hidden="true">
-          {ECONOMICS_PROFILE_OPTIONS.map(option => <span key={option.value} className={styles.choice}><span className={styles.shape}>{option.label}</span></span>)}
-        </div>
-      )}
       {!free && !waiting && (
         <>
           <div role="radiogroup" aria-label={COST_AND_QUALITY} className={styles.choices} data-row="cost and quality">
@@ -307,16 +300,7 @@ export function ModelsAndCost({ choice, onChoose, runs, listed, label, freeModel
           <p id="economics-note" className={styles.quietLine}>{choicesLine}</p>
         </>
       )}
-      {waiting ? (
-        <div className={styles.table} aria-hidden="true">
-          {ROLES.map(role => (
-            <div key={role} className={styles.role}>
-              <div className={styles.roleName}><span className={styles.name}><span className={styles.shape}>{ROLE_WORDS[role].name}</span></span></div>
-              <div className={styles.roleModel}><span className={styles.shape}>{MODEL_SHAPE}</span></div>
-            </div>
-          ))}
-        </div>
-      ) : (
+      {waiting ? <ModelsWaiting /> : (
         <div role="table" aria-labelledby={headingId} className={styles.table} data-priced={tiered ? '' : undefined} data-costed={costs ? '' : undefined}>
           <div role="row" className={styles.tableHead}>
             <span role="columnheader">Role</span>

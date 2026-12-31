@@ -21,7 +21,7 @@ import { useEffect, useState } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../App';
 import { ScenarioDetailDrawer } from './ScenarioDetailDrawer';
 import styles from './ScenarioCatalogGrid.module.scss';
-import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry, useReveal } from '../shared/Loading';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry } from '../shared/Loading';
 
 void React;
 
@@ -179,8 +179,6 @@ export function ScenarioCatalogGrid(props: ScenarioCatalogGridProps): JSX.Elemen
   }, [attempt]);
 
   const waiting = loading && scenarios.length === 0;
-  // The catalog fades in over its placeholder when the placeholder showed.
-  const reveal = useReveal('scenario-catalog', !waiting && scenarios.length >= 2);
   if (waiting) {
     return (
       <section className={styles.section} aria-labelledby="scenario-catalog-heading">
@@ -274,7 +272,7 @@ export function ScenarioCatalogGrid(props: ScenarioCatalogGridProps): JSX.Elemen
   ];
 
   return (
-    <section className={[styles.section, reveal].filter(Boolean).join(' ')} aria-labelledby="scenario-catalog-heading">
+    <section className={styles.section} aria-labelledby="scenario-catalog-heading">
       <header className={styles.header}>
         <h3 className={styles.heading} id="scenario-catalog-heading">
           All scenarios{' '}
@@ -469,8 +467,7 @@ export const CATALOG_STALLED = 'The scenario catalog is taking longer than usual
 
 /**
  * The catalog's lines while it loads, under the dashboard's loading rule:
- * nothing for the first moment, then still lines where the scenarios go,
- * and after the stall time a status line with Retry.
+ * still lines where the scenarios go, and after the stall time a status line with Retry.
  */
 function CatalogPlaceholder({ onRetry }: { onRetry: () => void }) {
   const [restart, retry] = useRetry(onRetry);

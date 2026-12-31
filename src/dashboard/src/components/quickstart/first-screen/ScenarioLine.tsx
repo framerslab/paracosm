@@ -26,12 +26,13 @@
  *
  * @module paracosm/dashboard/quickstart/first-screen/ScenarioLine
  */
-import { Fragment, useId, useState, type ReactNode } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels';
 import { requestsRunSettingsFocus } from '../../../tab-routing';
 import { BrokenLinkMark } from './marks';
-import { ScenarioPicker, ScenarioPickerShape, type ScenarioPickerProps } from './ScenarioPicker';
+import { FiguresBlock, HowToRun, ScenarioLineWaiting } from './ScenarioLineWaiting';
+import { ScenarioPicker, type ScenarioPickerProps } from './ScenarioPicker';
 import {
   DEFAULT_SEED,
   chosenFigures,
@@ -72,50 +73,20 @@ import {
 } from './words';
 import styles from './ScenarioLine.module.scss';
 
-/** The figures the loading shapes are drawn over: a scenario's own, about as long as any run's. */
-const LOADING_FIGURES: RunFigures = { people: 100, departments: 5, turns: 6, events: 2 };
-
-/** The demo's line the loading shapes are drawn over, about as long as any scenario's. */
-const LOADING_CAP = 'The demo runs 30 of 100 colonists and 3 of 5 departments for 6 turns.';
-
 /** The figures as a grid of cells on a phone and one line from the tablet up, read as one sentence. */
-function Figures({ figures, loading }: { figures: RunFigures; loading: boolean }) {
-  const parts = figureParts(figures);
-  const cells = (
-    <span className={styles.cells} aria-hidden="true" data-testid={loading ? undefined : 'scenario-figures'}>
-      {parts.map((part, i) => (
-        <Fragment key={i}>
-          {i > 0 && <span className={styles.dot}> · </span>}
-          {loading
-            ? <span className={styles.cell}><span className={styles.shape} data-shape>{part}</span></span>
-            : <span className={styles.cell} data-figure>{part}</span>}
-        </Fragment>
-      ))}
-    </span>
-  );
+function Figures({ figures }: { figures: RunFigures }) {
   return (
     <p className={styles.figures}>
-      {!loading && <span className="sr-only">{figuresSpoken(figures)}</span>}
-      {cells}
+      <span className="sr-only">{figuresSpoken(figures)}</span>
+      <span className={styles.cells} aria-hidden="true" data-testid="scenario-figures">
+        {figureParts(figures).map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && <span className={styles.dot}> · </span>}
+            <span className={styles.cell} data-figure>{part}</span>
+          </Fragment>
+        ))}
+      </span>
     </p>
-  );
-}
-
-/**
- * The figures, Change and the line under them, in one grid: Change stands at
- * the figures' end where they have room for it, and at that line's end on a
- * phone, so it never takes a row of its own.
- */
-function FiguresBlock({ figures, change, form, cap }: { figures: ReactNode; change: ReactNode; form?: ReactNode; cap: ReactNode }) {
-  return (
-    <div className={styles.run}>
-      <div className={styles.runGrid}>
-        {figures}
-        {change}
-        {form}
-        {cap}
-      </div>
-    </div>
   );
 }
 
@@ -153,14 +124,6 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
   const payerKnown = who === 'own' || facts.adminConfig.status !== 'loading';
   const figuresKnown = who === 'own' || typeof facts.adminConfig.hostedDemo === 'boolean';
 
-  const guide = (
-    <ol className={styles.steps} aria-label="How to run a scenario" data-text="body">
-      <li>Pick a scenario above, or write your own and press Compile.</li>
-      <li>Choose who leads.</li>
-      <li>Press Start, watch the run on Watch, and read the Report.</li>
-    </ol>
-  );
-
   if (!ready && failed) {
     const press = () => {
       if (retrying) return;
@@ -184,7 +147,7 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
               {retrying ? tryingWords : tryNow}
             </button>
           </div>
-          {guide}
+          <HowToRun />
         </div>
       </section>
     );
@@ -193,36 +156,7 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
   if (!ready || !payerKnown) {
     return (
       <section className={styles.line} data-testid="scenario-line" aria-busy="true" data-loading>
-        <div className={styles.title} aria-hidden="true">
-          <ScenarioPickerShape
-            headingClassName={styles.heading}
-            shapeClassName={styles.shape}
-            showWrite={onWrite !== undefined}
-            words={scenarioSentences({ n: size, turns: LOADING_FIGURES.turns, atLimit: false })}
-          />
-        </div>
-        <div className={styles.body}>
-          {guide}
-          <p className={styles.sentences} aria-hidden="true">
-            <span className={styles.shape} data-shape>
-              {scenarioSentences({ n: size, turns: LOADING_FIGURES.turns, atLimit: false })}
-            </span>
-          </p>
-          {/* Change and the line under the figures hold their room for every payer, so nothing moves when the words come. */}
-          <FiguresBlock
-            figures={<Figures figures={LOADING_FIGURES} loading />}
-            change={(
-              <span className={`${styles.change} ${styles.changeShape}`} aria-hidden="true">
-                <span className={styles.shape} data-shape>{CHANGE_FIGURES}</span>
-              </span>
-            )}
-            cap={(
-              <p className={styles.cap} aria-hidden="true" data-testid="scenario-demo-cap-shape">
-                <span className={styles.shape} data-shape>{LOADING_CAP}</span>
-              </p>
-            )}
-          />
-        </div>
+        <ScenarioLineWaiting size={size} write={onWrite !== undefined} />
       </section>
     );
   }
@@ -290,13 +224,13 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
         <ScenarioPicker headingClassName={styles.heading} locked={locked} size={size} onWrite={onWrite} onLoaded={onLoaded} onChosen={onChosen} />
       </div>
       <div className={styles.body}>
-        {guide}
+        <HowToRun />
         <p className={styles.sentences} data-text="body" data-testid="scenario-sentences">
           {scenarioSentences({ n: size, turns, atLimit })}
         </p>
         {figuresKnown && (
           <FiguresBlock
-            figures={<Figures figures={figures} loading={false} />}
+            figures={<Figures figures={figures} />}
             change={(
               <button
                 type="button"

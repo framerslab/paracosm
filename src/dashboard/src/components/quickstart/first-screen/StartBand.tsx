@@ -74,6 +74,7 @@ import { createSettingsKeyHref } from '../../../tab-routing';
 import { buildReplayHref } from '../../layout/LoadMenu.helpers';
 import { estimateQuickstartCostUSD } from '../SeedInput.helpers';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
+import { WordShape } from '../../shared/WordShape';
 import {
   chosenLeaders,
   effectiveLaunch,
@@ -169,8 +170,12 @@ import {
   trying as TRYING,
   writingLeaders,
 } from './words';
+import { RunLine } from './RunLine';
+import { StartWords, WAITING_COUNT } from './StartWaiting';
 import { WinnerPick } from './WinnerPick';
 import styles from './StartBand.module.scss';
+
+export { RunLine };
 
 /** Starts the run: the launch the Run tab has always used, told to leave the first screen in view. */
 export type StartRun = (size: number, opts: LoadedRunOptions) => Promise<void> | void;
@@ -245,8 +250,6 @@ export type BandState = Stage | 'running' | 'ready' | 'waiting' | 'unloaded' | '
 /** The band's layout: phone from 320 px, narrow from 600, tablet from 768, desktop from 1,100, wide from 1,440. */
 type Layout = 'phone' | 'narrow' | 'tablet' | 'desktop' | 'wide';
 
-/** Up to this many turns the run line draws one mark a turn; past it, a ruler. */
-const MARKS_UP_TO = 20;
 /** The turns the run line's outlines are drawn for while the scenario has not loaded. */
 const LOADING_TURNS = 6;
 
@@ -256,46 +259,6 @@ export function useLayout(): Layout {
   const desktop = useMediaQuery('(min-width: 1100px)');
   const wide = useMediaQuery('(min-width: 1440px)');
   return wide ? 'wide' : desktop ? 'desktop' : tablet ? 'tablet' : narrow ? 'narrow' : 'phone';
-}
-
-/**
- * The run's turns drawn in one row to its end word: one mark a turn up to
- * 20 turns, and past that a ruler with a tick every 10 turns and the
- * figures 1 and the last turn at its ends. While Start waits, the marks
- * are empty outlines. Hidden from a screen reader: Start's name gives the
- * turns.
- */
-export function RunLine({ turns, end, outline }: { turns: number; end: string; outline: boolean }) {
-  const marks = Array.from({ length: turns }, (_, i) => i);
-  const ticks: number[] = [];
-  for (let turn = 10; turn <= turns; turn += 10) ticks.push(turn);
-  return (
-    <div className={styles.runLine} data-testid="run-line" data-row="run line" data-outline={outline ? 'true' : 'false'} aria-hidden="true">
-      {turns <= MARKS_UP_TO
-        ? (
-          <span className={styles.marks}>
-            {marks.map((i) => (
-              <span key={i} className={styles.turn}>
-                {i > 0 && <span className={styles.link} />}
-                <span className={styles.mark} data-run-mark />
-              </span>
-            ))}
-          </span>
-        )
-        : (
-          <>
-            <span className={styles.figure} data-testid="run-first-turn">1</span>
-            <span className={styles.ruler} data-testid="run-ruler">
-              {ticks.map((turn) => (
-                <span key={turn} className={styles.tick} data-run-tick style={{ left: `${((turn - 1) / (turns - 1)) * 100}%` }} />
-              ))}
-            </span>
-            <span className={styles.figure} data-testid="run-last-turn">{turns}</span>
-          </>
-        )}
-      <span className={styles.end} data-testid="run-end">{end}</span>
-    </div>
-  );
 }
 
 /** The id of the held sentence, which describes the held key. */
@@ -344,6 +307,14 @@ export function StartKey({ state, launch, starts, writing = 0, waitingWords, ste
         <span className={styles.second} data-testid="start-second" data-read-exception="primary-key-label" aria-hidden="true">
           {startSecondLine(line)}
         </span>
+      </button>
+    );
+  }
+  if (state === 'waiting') {
+    // Nothing is said of the free runs before the count is in: the key's place is kept, and its name says why it is inactive.
+    return (
+      <button ref={keyRef} type="button" className={styles.key} data-testid="start-key" aria-disabled="true" aria-label={CHECKING_FREE_RUNS}>
+        <StartWords />
       </button>
     );
   }
@@ -442,13 +413,19 @@ type AfterWords = (hasSavedRun: boolean) => string | null;
 /**
  * The notice on the host's keys, as its lines: the day's count with its
  * reset time when the server gave one, then what comes after the limit when
- * there is a limit or the count is unread.
+ * there is a limit or the count is unread. A line the server has not
+ * answered for yet (`waits`, for both) is a bar as long as its words, so the
+ * bar and the notice keep their height when they come.
  */
-function hostNoticeLines(facts: ServerFacts, afterWords: AfterWords): { count: string; after: string | null } {
+function hostNoticeLines(facts: ServerFacts, afterWords: AfterWords, waits = false): { count: ReactNode; after: ReactNode } {
   const { rateLimit, sessions } = facts;
+  const countWaits = waits || rateLimit.status === 'loading';
+  const listWaits = sessions.status === 'loading';
+  const after = countWaits || rateLimit.status === 'ready' || rateLimit.status === 'error'
+    ? afterWords(listWaits || sessions.rows.length > 0) : null;
   return {
-    count: hostCountLine(rateLimit),
-    after: rateLimit.status === 'ready' || rateLimit.status === 'error' ? afterWords(sessions.rows.length > 0) : null,
+    count: countWaits ? <WordShape words={WAITING_COUNT} /> : hostCountLine(rateLimit),
+    after: after !== null && (countWaits || listWaits) ? <WordShape words={after} /> : after,
   };
 }
 
@@ -460,8 +437,10 @@ function hostNoticeLines(facts: ServerFacts, afterWords: AfterWords): { count: s
  * self-hosted server: whose keys the run uses, and the estimate where one is
  * owed.
  */
-function StartNotice({ who, estimate, facts, afterWords, keyProvider, inBar = false }: {
+function StartNotice({ who, waits, estimate, facts, afterWords, keyProvider, inBar = false }: {
   who: Payer;
+  /** True while the run, or whose keys it uses, is not known: the notice is drawn as bars. */
+  waits: boolean;
   /** What the run is estimated to cost, off the host's keys; null where no figure is known. */
   estimate: string | null;
   facts: ServerFacts;
@@ -470,11 +449,11 @@ function StartNotice({ who, estimate, facts, afterWords, keyProvider, inBar = fa
   /** True while the held bar carries the host's notice beside Start. */
   inBar?: boolean;
 }) {
-  const paragraph = (testId: string, words: string, status = false) => (
+  const paragraph = (testId: string, words: ReactNode, status = false) => (
     <p className={styles.sentence} data-text="body" data-testid={testId} role={status ? 'status' : undefined}>{words}</p>
   );
   if (who === 'host') {
-    const { count, after } = hostNoticeLines(facts, afterWords);
+    const { count, after } = hostNoticeLines(facts, afterWords, waits);
     return (
       <div
         className={inBar ? `${styles.notice} ${styles.noticeInBar}` : styles.notice}
@@ -751,7 +730,7 @@ export function BandView({ state, layout, hold, known, who, facts, afterWords, k
   state: BandState;
   layout: Layout;
   hold: HeldBar;
-  /** False until the page knows the run and whose keys it uses: no notice is drawn. */
+  /** False until the page knows the run and whose keys it uses: the notice is drawn as bars while the band waits for them, and not at all otherwise. */
   known: boolean;
   who: Payer;
   facts: ServerFacts;
@@ -771,12 +750,15 @@ export function BandView({ state, layout, hold, known, who, facts, afterWords, k
   const { bar, place, lines, held } = hold;
   // The held bar's lines: on the host's keys the whole notice (the day's count with its reset time, then what
   // comes after), or whose keys the run uses.
-  const hostLines = known && who === 'host' ? hostNoticeLines(facts, afterWords) : null;
-  const barLines: string[] | null = !known
+  const waits = !known && state === 'waiting';
+  // While the server has not said whose keys a run uses, the notice waits in the host's words, the longest it has.
+  const payerNamed = who === 'host' || (waits && who === 'server' && facts.adminConfig.status !== 'ready') ? 'host' : who;
+  const hostLines = (known || waits) && payerNamed === 'host' ? hostNoticeLines(facts, afterWords, waits) : null;
+  const barLines: ReactNode[] | null = !known && !waits
     ? null
     : hostLines
       ? [hostLines.count, ...(hostLines.after ? [hostLines.after] : [])]
-      : [who === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER];
+      : [payerNamed === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER];
 
   const lineInBar = (layout === 'narrow' && !besideKey) || layout === 'desktop' || layout === 'wide';
   const noticeAfterBar = layout === 'desktop' || layout === 'wide';
@@ -808,8 +790,8 @@ export function BandView({ state, layout, hold, known, who, facts, afterWords, k
     : null;
   const wordsBeside = heldLines ?? restingRoom;
   // While the held bar carries the host's notice, the notice in the page keeps its room unseen: the count shows once.
-  const notice = known
-    ? <StartNotice who={who} estimate={estimate} facts={facts} afterWords={afterWords} keyProvider={keyProvider} inBar={heldLines !== null && hostLines !== null} />
+  const notice = known || waits
+    ? <StartNotice who={payerNamed} waits={waits} estimate={estimate} facts={facts} afterWords={afterWords} keyProvider={keyProvider} inBar={heldLines !== null && hostLines !== null} />
     : null;
 
   return (

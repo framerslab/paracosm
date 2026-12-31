@@ -56,13 +56,14 @@ import type { CatalogScenario } from '../ScenarioCatalogGrid';
 import { ScenarioDetailDrawer } from '../ScenarioDetailDrawer';
 import { scenarioRecipe } from './effectiveLaunch';
 import { BrokenLinkMark, Chevron } from './marks';
+import { PromptShape } from './ScenarioLineWaiting';
 import {
   CHOOSE_WHEN_ONLINE,
   DETAILS,
   FILE_ON_GITHUB,
   FROM_COMPILED_BRIEF,
   FROM_SCENARIO_FILE,
-  LOADING_NAME,
+  GO_WRITE,
   NO_PREMISE,
   READ_WHOLE_SCENARIO,
   SCENARIO_CONTROL,
@@ -81,7 +82,6 @@ import styles from './ScenarioPicker.module.scss';
 
 /** The bundled scenarios that lead the list, in this order: the space and ocean ones. */
 const LEADING = ['lunar-outpost', 'mars-genesis', 'deep-ocean-station'];
-const WRITE_YOUR_OWN = 'Write your own';
 
 /** Set before the reload a choice starts, so the scenario's name takes focus once the new scenario shows. */
 const FOCUS_HEADING_KEY = 'paracosm:focusScenarioHeading';
@@ -128,6 +128,23 @@ export function scenarioPrompt(labels: Record<string, unknown>, brief: unknown):
   return premise ? { text: premise, from: 'file' } : null;
 }
 
+/**
+ * Whether the scenario's own text is known before the list of scenarios is
+ * in: a built-in's file states it. A compiled scenario's brief comes with
+ * its row of the list, and stands in place of what its file states.
+ */
+const statesItsText = (scenario: { sourceUrl?: string }): boolean => scenario.sourceUrl !== undefined;
+
+/**
+ * The scenario on screen as the brief section shows it before the dropdown
+ * has said more: null while its text waits for the list.
+ */
+export function loadedAtOnce(scenario: { labels: object; sourceUrl?: string }): LoadedScenario | null {
+  if (!statesItsText(scenario)) return null;
+  const labels = scenario.labels as Record<string, unknown>;
+  return { name: String(labels.name), text: scenarioPrompt(labels, undefined)?.text ?? null, canChoose: false };
+}
+
 type ListState = { status: 'loading' } | { status: 'ready'; rows: CatalogScenario[] } | { status: 'error' };
 /** What a chosen scenario is doing: loading, failed to load, or chosen while offline. */
 type ChoiceState = { row: CatalogScenario; kind: 'loading' | 'failed' | 'offline' };
@@ -150,7 +167,7 @@ function Check({ className }: { className?: string }) {
  */
 function PromptBlock({ text, keyAlways, onRead, keyRef, readerId }: {
   text: string;
-  /** A scenario the list holds keeps the key at any length, for its details. */
+  /** A scenario the list holds, or may hold while the list is read, keeps the key at any length, for its details. */
   keyAlways: boolean;
   onRead: () => void;
   keyRef: RefObject<HTMLButtonElement | null>;
@@ -226,40 +243,6 @@ function DetailsKey({ onDetails }: { onDetails: () => void }) {
       <span className={styles.promptText} data-testid="scenario-details-text" data-text="body">{NO_PREMISE}</span>
       <span className={styles.readLabel} data-testid="scenario-details-label" data-text="other">{DETAILS}</span>
     </button>
-  );
-}
-
-/**
- * The scenario dropdown's place while the scenario loads: the control with a
- * shape of the name, and the prompt's lines and its key's line as shapes, so
- * the words replace them without moving anything.
- */
-export function ScenarioPickerShape({ headingClassName, shapeClassName, words, showWrite }: {
-  headingClassName: string;
-  shapeClassName: string;
-  /** Words long enough to fill the prompt's lines, drawn over as shapes. */
-  words: string;
-  showWrite: boolean;
-}) {
-  return (
-    <div className={styles.picker} aria-hidden="true">
-      <div className={styles.entrances} data-row="scenario entrances">
-        <div className={styles.anchor}>
-          <div className={styles.control} data-chooses="true">
-            <p className={`${headingClassName} ${styles.name}`}>
-              <span className={shapeClassName} data-shape>{LOADING_NAME}</span>
-            </p>
-          </div>
-        </div>
-        {showWrite && <span className={`${styles.writeOwn} ${styles.writeOwnShape}`}>
-          <span className={shapeClassName} data-shape>{WRITE_YOUR_OWN}</span>
-        </span>}
-      </div>
-      <p className={styles.prompt}>
-        <span className={styles.promptText}><span className={shapeClassName} data-shape>{words}</span></span>
-        <span className={styles.readLabel}><span className={shapeClassName} data-shape>{READ_WHOLE_SCENARIO}</span></span>
-      </p>
-    </div>
   );
 }
 
@@ -531,9 +514,11 @@ export function ScenarioPicker({ headingClassName, locked = false, size = 2, onW
   const prompt = scenarioPrompt(labels, onScreen?.seedText);
   const fictionNote = textOf(labels.fictionNote);
   const loadedText = prompt?.text ?? null;
-  useEffect(() => {
-    onLoaded?.({ name, text: loadedText, canChoose });
-  }, [onLoaded, name, loadedText, canChoose]);
+  const textKnown = list.status !== 'loading' || statesItsText(scenario);
+  // Told before the page is drawn, so the brief section and this control change together.
+  useLayoutEffect(() => {
+    if (textKnown) onLoaded?.({ name, text: loadedText, canChoose });
+  }, [onLoaded, name, loadedText, canChoose, textKnown]);
   // A copy someone edited still names the file it came from, which no longer says what the copy does.
   const fileHref = onScreen?.source === 'builtin' ? scenario.sourceUrl : undefined;
   // The details open on the scenario on screen: its launch recipe is for a
@@ -666,7 +651,7 @@ export function ScenarioPicker({ headingClassName, locked = false, size = 2, onW
           )}
         </div>
         {onWrite && <button type="button" className={styles.writeOwn} onClick={onWrite}
-          aria-controls="scenario-brief-compiler" disabled={locked}>{WRITE_YOUR_OWN}</button>}
+          aria-controls="scenario-brief-compiler" disabled={locked}>{GO_WRITE}</button>}
       </div>
 
       {list.status === 'error' && (
@@ -693,8 +678,9 @@ export function ScenarioPicker({ headingClassName, locked = false, size = 2, onW
       )}
 
       <div hidden={reading && !!prompt}>
-        {prompt
-          ? <PromptBlock text={prompt.text} keyAlways={onScreen !== undefined} readerId={`${id}-reader`}
+        {!textKnown ? <PromptShape />
+          : prompt
+          ? <PromptBlock text={prompt.text} keyAlways={onScreen !== undefined || list.status === 'loading'} readerId={`${id}-reader`}
               onRead={() => setReading(true)} keyRef={readKey} />
           : onScreen && <DetailsKey onDetails={() => setDetail(onScreen)} />}
         {fictionNote && <p className={styles.note} data-testid="scenario-fiction-note">{fictionNote}</p>}

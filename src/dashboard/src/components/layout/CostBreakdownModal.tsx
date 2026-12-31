@@ -2,7 +2,7 @@ import { useEffect, type CSSProperties } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { CostBreakdown, CostSiteBreakdown } from '../../hooks/useGameState';
 import { useRetryStats } from '../../hooks/useRetryStats';
-import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry, useReveal } from '../shared/Loading';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry } from '../shared/Loading';
 import { runCostWords as fmtUsd } from '../shared/runCost';
 
 /** What the recent runs' figures say when they did not load, or are slow to. */
@@ -11,8 +11,8 @@ export const RECENT_RUNS_STALLED = 'The recent runs are taking longer than usual
 
 /**
  * The recent runs' figures while they load, under the dashboard's loading
- * rule: their box at once, its lines after the delay, and after the stall
- * time a status line with Retry.
+ * rule: their box and its lines, and after the stall time a status line
+ * with Retry.
  */
 function RecentRunsPlaceholder({ onRetry }: { onRetry: () => void }) {
   const [restart, retry] = useRetry(onRetry);
@@ -103,8 +103,6 @@ export function CostBreakdownModal({ combined, leaderA, leaderB, leaderAName, le
   // Fetch /retry-stats when the modal opens. Shows cross-run schema +
   // forge reliability trends from the server's ring buffer.
   const retryStats = useRetryStats(true);
-  // The recent runs' figures fade in over their placeholder when it showed.
-  const recentReveal = useReveal('recent-runs', Boolean(retryStats.data));
 
   const breakdown = combined.breakdown ?? {};
   // Sort sites by cost descending. An empty breakdown falls back to an
@@ -408,7 +406,7 @@ export function CostBreakdownModal({ combined, leaderA, leaderB, leaderAName, le
           };
 
           return (
-            <div className={[styles.section, recentReveal].filter(Boolean).join(' ')}>
+            <div className={styles.section}>
               <div className={styles.sectionLabel}>RECENT RUNS (last {rs.runCount})</div>
 
               {runtimeSchemas.length > 0 && (

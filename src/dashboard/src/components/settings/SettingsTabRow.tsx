@@ -12,7 +12,8 @@ import { useDashboardNavigation } from '../../App';
 import { createDashboardTabHref } from '../../tab-routing';
 import tabStyles from '../quickstart/RunSectionTabs.module.scss';
 import { BACK_TO_RUN } from '../quickstart/first-screen/words';
-import { EVENT_LOG, SETTINGS } from './settingsWords';
+import { WordShape } from '../shared/WordShape';
+import { EVENT_LOG, FREE_RUNS_USE_OURS, SETTINGS } from './settingsWords';
 import styles from './SettingsScreen.module.scss';
 
 export type SettingsView = 'config' | 'log';
@@ -96,7 +97,7 @@ export function SettingsTabRow({ view, onView, status, spoken, onRetry, end }: S
                 <span data-part="words" aria-hidden={spoken ? true : undefined}>{status}</span>
                 {spoken && <span className="sr-only">{spoken}</span>}
               </>
-            ) : <span className={styles.shape} aria-hidden="true">Runs use your OpenAI key</span>}
+            ) : <WordShape words={FREE_RUNS_USE_OURS} />}
           </p>
           {onRetry && <button type="button" className={`${styles.link} ${styles.nowrap}`} onClick={onRetry}>Try again</button>}
           <RunLink view={view} className={`${styles.link} ${styles.nowrap}`}>{BACK_TO_RUN}</RunLink>

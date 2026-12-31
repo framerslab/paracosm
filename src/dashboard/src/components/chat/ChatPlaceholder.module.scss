@@ -1,0 +1,49 @@
+// Chat's boxes while their words are on the way: what stands in them, and
+// where the three people to start with stand. The boxes are the tab's own
+// (ChatPanel.module.scss).
+
+$phone: 599.98px;
+
+// The tab as the page's own (data-chat-place='page'), as tall as its place.
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+// The conversation's place holds one part, which fills it.
+.fill {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+// A phone reads the three people in the people column, over the list.
+.onPhone {
+  display: none;
+
+  @media (max-width: $phone) { display: contents; }
+}
+
+.find {
+  inline-size: 100%;
+  block-size: 44px;
+  margin-block-start: 16px;
+}
+
+// A person's conversation: the head's name and lines, and the field at the foot.
+.head {
+  display: grid;
+  gap: 4px;
+}
+
+.messages { flex: 1; }
+
+.field {
+  block-size: 48px;
+  margin: 0 var(--chat-pad-end) 24px 24px;
+
+  @media (max-width: $phone) { margin: 0 16px 16px; }
+}
