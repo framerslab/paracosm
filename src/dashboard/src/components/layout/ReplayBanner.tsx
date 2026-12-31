@@ -241,7 +241,7 @@ function ReplayBannerContent({
         namedLast = { id: replaySessionId, meta: data.meta };
         setMeta(data.meta);
       } catch {
-        /* network blip — leave meta as it is and show the generic banner. */
+        /* A network blip leaves meta as it is, and the line says what it knows. */
       } finally {
         if (!cancelled) setAsking(false);
       }

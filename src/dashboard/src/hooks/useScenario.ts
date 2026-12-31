@@ -236,9 +236,3 @@ export function useScenarioById(scenarioId: string | undefined): ScenarioClientP
 
   return scenario?.id === scenarioId ? scenario : undefined;
 }
-
-/** Older recordings can resolve their own scenario by ID. Never use the current pick. */
-export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorded: ScenarioHeaderMetric[] | undefined) {
-  const own = useScenarioById(recorded ? undefined : scenarioId);
-  return recorded ?? own?.ui.headerMetrics;
-}

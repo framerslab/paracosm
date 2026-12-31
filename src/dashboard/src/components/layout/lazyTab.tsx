@@ -2,7 +2,7 @@ import { createElement, useEffect, useState, type ComponentType, type ReactNode 
 import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { LoadProblem, PlaceholderFrame, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
-import { WatchPlaceholder } from '../sim/WatchPlaceholder';
+import { watchOpens, WatchPlaceholder } from '../sim/WatchPlaceholder';
 import { ReportsPlaceholder } from '../reports/ReportsPlaceholder';
 import { VizPlaceholder } from '../viz/VizPlaceholder';
 import { entryScriptUrl, reloadIfTabFileGone } from './tabReload';
@@ -236,7 +236,8 @@ export function TabLoading({ tab, placeholder, scenarioRetrying, failed = false,
     <div className={styles.host} data-testid="tab-loading" data-tab={tab} data-loading-phase={phase} role="status">
       <span className="sr-only">{TAB_LOADING}</span>
       <PlaceholderFrame phase={phase} className={styles.host} inert>
-        {placeholder ?? (tab === 'ReportView' ? <ReportsPlaceholder /> : tab === 'SwarmViz' ? <VizPlaceholder /> : <WatchPlaceholder />)}
+        {placeholder ?? (tab === 'ReportView' ? <ReportsPlaceholder /> : tab === 'SwarmViz' ? <VizPlaceholder />
+          : <WatchPlaceholder opens={watchOpens(window.location.href)} />)}
       </PlaceholderFrame>
     </div>
   );

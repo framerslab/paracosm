@@ -3200,6 +3200,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     };
   };
 
+  /** Whether this server answers the run-history routes: by its flag, and without one everywhere but on the hosted demo. */
+  const runHistoryRoutesOn = (): boolean => {
+    const flag = (env.PARACOSM_ENABLE_RUN_HISTORY_ROUTES ?? '').toLowerCase();
+    return flag === 'true' || (flag !== 'false' && serverMode !== 'hosted_demo');
+  };
+
   /**
    * GET /sessions' answer from `store`: the saved runs this visitor's list
    * holds, newest first, each with whether a run record links it.
@@ -3215,7 +3221,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // own, and the rest through their records. A server that keeps
     // its run history private lists no record to a visitor, so there
     // every saved replay is a row of its own.
-    const recorded = paracosmRoutesEnabled
+    const recorded = runHistoryRoutesOn()
       ? await recordedSessions(sessions.map(meta => meta.id), runScopeFor(req)).catch(() => null)
       : new Set<string>();
     // A saved replay no record holds carries how it ended and its line,
@@ -3475,12 +3481,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     if (serverMode === 'platform_api' && namesPlatformApiRoute(req.url) && !requireAdminToken(req, res)) {
       return;
     }
-    const runHistoryRoutesDefault = serverMode !== 'hosted_demo';
-    const runHistoryEnvFlag = (env.PARACOSM_ENABLE_RUN_HISTORY_ROUTES ?? '').toLowerCase();
-    const paracosmRoutesEnabled =
-      runHistoryEnvFlag === 'true' ? true :
-      runHistoryEnvFlag === 'false' ? false :
-      runHistoryRoutesDefault;
+    const paracosmRoutesEnabled = runHistoryRoutesOn();
     // On the hosted demo a run-history answer is its caller's own, so no
     // shared cache in front of the server may keep one.
     const perVisitorRunHistory = serverMode === 'hosted_demo' && paracosmRoutesEnabled;
