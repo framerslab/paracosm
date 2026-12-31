@@ -5,6 +5,7 @@ import { eventKey } from './sseEventKey';
 import { bootAnswer } from '../earlyAnswers';
 import { asksOnePress } from '../components/quickstart/first-screen/onePress';
 import { createFeedHold, opensRunToJudge, type FeedHold } from './feedHold';
+import { noteFeedArrival } from './feedArrivals';
 import { startsEmpty } from './feedStart';
 import { forgetRunScenario, orAMoment, readRunScenario } from './runScenario';
 import { ownAbort, ownEvent } from './forkHistory';
@@ -1076,7 +1077,10 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // saved run is on its way, or a run that opened before the page knew its
       // scenario is waiting.
       const on = (type: string, listener: (event: MessageEvent) => void) => {
-        es.addEventListener(type, (event: Event) => hold.take(() => listener(event as MessageEvent)));
+        es.addEventListener(type, (event: Event) => {
+          if (replaySessionId) noteFeedArrival();
+          hold.take(() => listener(event as MessageEvent));
+        });
       };
       // A saved replay ends with `replay_done` once the run has played in
       // whole; the server then closes the stream, which the browser reports

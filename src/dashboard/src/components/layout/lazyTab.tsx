@@ -5,6 +5,7 @@ import { LoadProblem, PlaceholderFrame, useHeldFor, useLoadingPhase, useRetry } 
 import { watchOpens, WatchPlaceholder } from '../sim/WatchPlaceholder';
 import { ReportsPlaceholder } from '../reports/ReportsPlaceholder';
 import { VizPlaceholder } from '../viz/VizPlaceholder';
+import { useFeedArrivals } from '../../hooks/feedArrivals';
 import { watchPlaceFromHref } from '../../tab-routing';
 import { entryScriptUrl, reloadIfTabFileGone } from './tabReload';
 import { TAB_LOADING, TAB_OFFLINE, TAB_FAILED, TAB_RUN_FAILED, TAB_STALLED, TAB_SCENARIO_RETRYING, TRY_AGAIN, TRYING } from './frameWords';
@@ -223,7 +224,9 @@ export function TabLoading({ tab, placeholder, scenarioRetrying, failed = false,
   onRetry?: () => void;
 }) {
   const [restart, retry] = useRetry(onRetry ?? (() => window.location.reload()));
-  const phase = useLoadingPhase(true, { key: `tab:${tab}`, restart });
+  // A saved run that is still coming in has not stalled, however long it is.
+  const arrivals = useFeedArrivals();
+  const phase = useLoadingPhase(true, { key: `tab:${tab}`, restart: `${restart}:${arrivals}` });
   const failedFor = useHeldFor(failed, FEED_FAILURE_HOLD_MS);
   const problem = scenarioRetrying ? TAB_SCENARIO_RETRYING : failedFor ? TAB_RUN_FAILED : phase === 'stalled' ? TAB_STALLED : null;
   if (problem) {
