@@ -1230,7 +1230,10 @@ test.describe('a run open while the list changes, and the rows the browser keeps
   });
 
   test('feature 2: a link to an example opens it while this browser keeps a run of its own', async ({ page, request }) => {
-    const { examples } = await (await request.get(`${EXAMPLES}/sessions/examples`)).json() as { examples: Array<{ id: string }> };
+    const answer = await request.get(`${EXAMPLES}/sessions/examples`);
+    // A release can bring another example: no cache in front of the server holds the list for longer than five minutes.
+    expect(answer.headers()['cache-control']).toBe('public, max-age=0, s-maxage=300');
+    const { examples } = await answer.json() as { examples: Array<{ id: string }> };
     expect(examples).toHaveLength(1);
     await keepEntry(page, {});
     await open(page, EXAMPLES, WIDE, 'light', `&runId=example:${examples[0]!.id}`);

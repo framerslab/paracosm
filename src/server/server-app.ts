@@ -6319,7 +6319,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
       try {
         const examples = await readExampleRuns(sessionStore, landingSessionId(resolve(__dirname, '../dashboard/dist')));
-        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
+        // The list changes with a release that brings another example. A cache in front of the server keeps it five minutes, not hours of its own choosing, and a browser asks again each time.
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=0, s-maxage=300', ...corsHeaders });
         res.end(JSON.stringify({ examples }));
       } catch (err) {
         console.warn('[sessions] the example runs were not read:', err);
