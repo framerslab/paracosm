@@ -64,7 +64,7 @@ export function ScenarioLineWaiting({ size = 2, write = true }: { size?: number;
     <>
       <div className={styles.title} aria-hidden="true">
         <div className={pickerStyles.picker}>
-          <div className={pickerStyles.entrances}>
+          <div className={pickerStyles.entrances} data-row="scenario entrances">
             <div className={pickerStyles.anchor}>
               <div className={pickerStyles.control} data-chooses="true" data-off="true" data-placeholder-box="run-scenario">
                 <p className={`${styles.heading} ${pickerStyles.name}`}><WordShape words={LOADING_NAME} /></p>

@@ -41,7 +41,7 @@ test('a read replaced by Retry cannot write state or change the saved replay kep
         body.close();
       }
       await setImmediate();
-      assert.deepEqual(writes, []);
+      assert.deepEqual([...writes], []);
     }
   }
   let late!: (res: Response) => void;
@@ -51,7 +51,7 @@ test('a read replaced by Retry cannot write state or change the saved replay kep
   writes.length = 0;
   late(new Response('', { status: 410 }));
   await setImmediate();
-  assert.deepEqual(writes, []);
+  assert.deepEqual([...writes], []);
 
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
   t.after(() => { Reflect.deleteProperty(navigator, 'onLine'); });
