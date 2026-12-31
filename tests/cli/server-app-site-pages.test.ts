@@ -371,7 +371,7 @@ test('every page asks for the two fonts it is set in before its stylesheets', ()
     assert.deepEqual(preloads.map(match => match[1]), [
       '/brand/fonts/inter-latin-wght-normal.woff2', '/brand/fonts/jetbrains-mono-latin-wght-normal.woff2',
     ], name);
-    assert.ok(preloads[1].index < head.indexOf('/brand/fonts/fonts.css'), `${name}: the fonts are asked for before the sheet that names them`);
+    assert.ok(head.indexOf(preloads[1][0]) < head.indexOf('/brand/fonts/fonts.css'), `${name}: the fonts are asked for before the sheet that names them`);
   }
 });
 
