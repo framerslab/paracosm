@@ -27,7 +27,7 @@ function firstRender(id: string, recorded?: Parameters<typeof useRunHeaderMetric
 }
 
 test('a scenario read with the saved run is there in the first render, and gone once the page leaves the run', async t => {
-  const fetched = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(ATLAS)));
+  const fetched = t.mock.method(globalThis, 'fetch', async (_address: RequestInfo | URL) => new Response(JSON.stringify(ATLAS)));
   assert.deepEqual(firstRender('atlas-lab'), { name: undefined, figures: undefined });
 
   await readRunScenario('atlas-lab');
