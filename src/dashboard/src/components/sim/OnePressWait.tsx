@@ -31,8 +31,8 @@ export function waitWords(ms: number): string {
 
 export function OnePressWait({ stage, scenario, whatIf, clock }: {
   stage: 'starting' | 'compiling';
-  /** The scenario's name, once it has loaded: the page never names the fallback scenario first. */
-  scenario?: string;
+  /** The scenario's name, once it has loaded: the page never names the fallback scenario first. A bar in the page the server sends. */
+  scenario?: ReactNode;
   /** The visitor's what-if: null for a press without one, and left out where the words are not known yet. */
   whatIf?: string | null;
   /** The time since the press, counted. */
@@ -43,7 +43,7 @@ export function OnePressWait({ stage, scenario, whatIf, clock }: {
     <div className={styles.empty} data-testid="one-press-status" data-stage={stage}>
       <div className={styles.copy}>
         <div role="status" aria-live="polite">
-          <h2 data-text="heading">{building ? BUILDING_FROM_WHAT_IF : scenario ? `Starting ${scenario}` : 'Starting the run'}</h2>
+          <h2 data-text="heading">{building ? BUILDING_FROM_WHAT_IF : scenario ? <>Starting {scenario}</> : 'Starting the run'}</h2>
           <p data-text="body">
             {building ? 'Paracosm writes a scenario from your what-if, then starts its run here.' : 'Turn 1 shows here as soon as it arrives.'}
           </p>

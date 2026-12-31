@@ -41,6 +41,7 @@ import { cohortTitle } from '../result/cohort';
 import { nounsOf, useRunResult } from '../result/useRunResult';
 import { EmptyTab } from '../layout/EmptyTab';
 import { useOnePressStage, onePressWaitCarried } from '../quickstart/first-screen/onePress';
+import { LaunchingRun } from './LaunchingRun';
 import { OnePressStatus } from './OnePressStatus';
 import { TabLoading } from '../layout/lazyTab';
 import { runTabStart } from '../layout/runTabStart';
@@ -343,17 +344,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     if (onePressWaitCarried()) {
       return <OnePressStatus stage={{ kind: 'starting' }} />;
     }
-    return (
-      <div className={styles.centerState}>
-        <div className={styles.centerStateWords} role="status" aria-live="polite">
-          <span className={`spinner ${styles.centerStateSpinnerLarge}`} aria-hidden="true" />
-          <div className={styles.centerStateHeadingAmber}>Launching Simulation...</div>
-          <div className={styles.centerStateCopy}>
-            Initializing the Event Director, departments, and agent personalities. First events will appear shortly.
-          </div>
-        </div>
-      </div>
-    );
+    return <LaunchingRun />;
   }
 
   if (waiting) {

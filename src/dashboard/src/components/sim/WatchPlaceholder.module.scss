@@ -109,3 +109,10 @@
   justify-content: center;
   white-space: nowrap;
 }
+
+// A digital twin's page, or a run's of three leaders and more: the ground of its fields alone, as its parts are not a pair's.
+.whole {
+  flex: 1 1 auto;
+  min-block-size: 420px;
+  background: var(--field-ground);
+}

@@ -34,8 +34,13 @@ import keyStyles from './VerdictKeys.module.scss';
 import gridStyles from './WatchGridPanels.module.scss';
 import styles from './WatchPlaceholder.module.scss';
 
-/** The page of a run Watch opens on: one of its turns, or its result. */
-export type WatchOpens = 'turn' | 'result';
+/** The page of a run Watch opens on: one of a pair's turns, its result, or a page of another make (a digital twin, or three leaders and more). */
+export type WatchOpens = 'turn' | 'result' | 'other';
+
+/** Whether a saved run opens on a page of its own make and not a pair's, as its row in the saved-run list says. */
+export function opensAnotherPage(row: { kind?: string; leaders?: readonly string[] } | undefined): boolean {
+  return row?.kind === 'digital-twin' || (row?.leaders?.length ?? 0) > 2;
+}
 
 /** Which of them an address opens (`watchTurn`): its result where it names the run's end. */
 export function watchOpens(href: string): WatchOpens {
@@ -60,7 +65,7 @@ function RunBar({ opens }: { opens: WatchOpens }) {
           <div className={barStyles.track} />
         </div>
         <div className={barStyles.keys}>
-          {opens === 'turn' ? <>
+          {opens !== 'result' ? <>
             <span className={key(barStyles.back)}><span aria-hidden="true">‹</span><span className={barStyles.word}>Back</span></span>
             {/* A run that opens plays, one opened on a turn is held: the key's own word comes with it. */}
             <span className={key(barStyles.toggle)}><WordShape words="Ⅱ" /><span className={barStyles.word}><WordShape words="Pause" /></span></span>
@@ -163,7 +168,7 @@ export function WatchPlaceholder({ opens = 'turn', place = 0 }: { opens?: WatchO
     <div className={`${simStyles.root} ${styles.root}`} data-pair-typography="" data-watch-opens={opens}>
       <RunBar opens={opens} />
       <div className={simStyles.scrollableBody} data-watch-body="">
-        {opens === 'result' ? <Verdict /> : <Stage place={place} />}
+        {opens === 'result' ? <Verdict /> : opens === 'turn' ? <Stage place={place} /> : <div className={styles.whole} />}
       </div>
     </div>
   );

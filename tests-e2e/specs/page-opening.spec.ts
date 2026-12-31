@@ -223,3 +223,18 @@ test('Studio\'s list is whole from its first frame, and a press keeps each row\'
   answer();
   await expect(page.getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
 });
+
+test('a launch opens its page on the wait it began with, and not on a run that has no turn yet', async ({ page }) => {
+  await visit(page);
+  // What Start leaves for the page it opens (QuickstartView.tsx), and what a run key's press adds (onePress.ts).
+  await page.evaluate(() => { localStorage.setItem('paracosm:launchPending', '1'); });
+  await page.route(ENTRY_SCRIPT, () => new Promise<void>(() => undefined));
+  const frame = page.locator('[data-boot-frame]');
+  await page.goto(`${SITE}/sim?tab=sim`, { waitUntil: 'commit' });
+  await expect(frame.getByText('Launching Simulation...')).toBeVisible();
+  for (const other of ['No run yet.', 'Turn 1 shows here as soon as it arrives.']) await expect(frame.getByText(other)).toBeHidden();
+  await page.evaluate(() => { sessionStorage.setItem('paracosm:one-press-wait', JSON.stringify({ since: Date.now(), carry: Date.now() })); });
+  await page.reload({ waitUntil: 'commit' });
+  await expect(frame.getByText('Turn 1 shows here as soon as it arrives.')).toBeVisible();
+  for (const other of ['No run yet.', 'Launching Simulation...']) await expect(frame.getByText(other)).toBeHidden();
+});

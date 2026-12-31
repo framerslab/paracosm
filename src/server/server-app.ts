@@ -3312,14 +3312,20 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     const resolved = resolveRequestScenario(req);
     if ('scenario' in resolved) answers['/scenario'] = projectScenarioForClient(resolved.scenario);
     if (openingTab(url) === 'studio') answers['/scenarios/mine'] = mineAnswer(req);
-    if (sessionStore) {
-      const sessions = await soon(sessionsAnswer(req, sessionStore));
-      if (sessions) answers['/sessions'] = sessions;
+    const known: DashboardKnown = { answers };
+    const sessions = sessionStore ? await soon(sessionsAnswer(req, sessionStore)) : undefined;
+    if (sessions) {
+      answers['/sessions'] = sessions;
+      const rows: ReadonlyArray<{ id: string; pinned?: boolean; kind?: string; leaders?: readonly string[] }> = sessions.sessions;
+      known.last = rows.some(row => !row.pinned);
+      // As the dashboard tells them apart (opensAnotherPage in components/sim/WatchPlaceholder.tsx).
+      const saved = rows.find(row => row.id === url.searchParams.get('replay'));
+      known.other = saved?.kind === 'digital-twin' || (saved?.leaders?.length ?? 0) > 2;
     }
     // An address that names a run follows that run, which only its stream can answer for.
-    if (url.searchParams.has('run')) return { answers };
+    if (url.searchParams.has('run')) return known;
     liveRuns.sweep();
-    return { run: liveRuns.watched(readVisitorId(req)) !== undefined, answers };
+    return { ...known, run: liveRuns.watched(readVisitorId(req)) !== undefined };
   };
 
   function sendMissingPage(req: IncomingMessage, res: ServerResponse, kind: 'page' | 'docs'): void {

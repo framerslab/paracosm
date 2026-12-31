@@ -22,10 +22,15 @@ import { LibraryPlaceholder } from '../components/library/LibraryPlaceholder';
 import { RunPlaceholder } from '../components/quickstart/first-screen/RunPlaceholder';
 import { ReportsPlaceholder } from '../components/reports/ReportsPlaceholder';
 import { SettingsPlaceholder } from '../components/settings/SettingsPlaceholder';
+import { WordShape } from '../components/shared/WordShape';
+import { LaunchingRun } from '../components/sim/LaunchingRun';
 import { OnePressWait } from '../components/sim/OnePressWait';
 import { WatchPlaceholder } from '../components/sim/WatchPlaceholder';
 import { StudioPlaceholder } from '../components/studio/StudioPlaceholder';
 import { VizEmpty, VizPlaceholder } from '../components/viz/VizPlaceholder';
+
+/** The place of a scenario's name, which comes with the script. */
+const SCENARIO = <WordShape words="Mars Genesis" />;
 
 /**
  * Every frame by its name: a tab's, or after a colon the page of that tab an
@@ -38,11 +43,14 @@ const FRAMES: Record<string, ReactElement> = {
   sim: <WatchPlaceholder />,
   'sim:second': <WatchPlaceholder place={1} />,
   'sim:result': <WatchPlaceholder opens="result" />,
+  'sim:other': <WatchPlaceholder opens="other" />,
   'sim:empty': <EmptyTabPage kind="watch" />,
-  'sim:starting': <OnePressWait stage="starting" />,
+  'sim:empty:last': <EmptyTabPage kind="watch" lastRunHref="/sim" />,
+  'sim:starting': <OnePressWait stage="starting" scenario={SCENARIO} />,
   'sim:building': <OnePressWait stage="compiling" />,
   reports: <ReportsPlaceholder />,
   'reports:empty': <EmptyTabPage kind="reports" />,
+  'reports:empty:last': <EmptyTabPage kind="reports" lastRunHref="/sim" />,
   viz: <VizPlaceholder />,
   'viz:empty': <VizEmpty />,
   library: <LibraryPlaceholder />,
@@ -57,6 +65,13 @@ const FRAMES: Record<string, ReactElement> = {
   'saved-line': <SavedRunLinePlaceholder />,
   'saved-line:instead': <SavedRunLinePlaceholder instead />,
   'run-status': <RunStatusBarPlaceholder tab="SimView" />,
+  // A launch that has just opened this page, which only the browser knows of: one of the two shows (index.html, theme/tokens.css).
+  launch: (
+    <>
+      <div data-launch="run"><LaunchingRun /></div>
+      <div data-launch="press"><OnePressWait stage="starting" scenario={SCENARIO} /></div>
+    </>
+  ),
 };
 
 /** The frames as HTML, by name. */

@@ -176,7 +176,7 @@ test('a page of the reference is never hidden, asks for its fonts first and carr
 
 test("the side tree holds the elements TypeDoc's script builds, each branch's link beside its toggle", () => {
   const html = docsTreeHtml(TREE, 'documents/Conversation_twins.html', './');
-  assert.match(html, /^<li><a href="documents\/Conversation_twins\.html" class="current" aria-current="page"><svg width="20" height="20" class="tsd-kind-icon" aria-label="Document"><use href="assets\/icons\.svg#icon-8388608"><\/use><\/svg><span>Conversation twins<\/span><\/a><\/li>/);
+  assert.match(html, /^<li><a href="documents\/Conversation_twins\.html" class="current" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" class="tsd-kind-icon" aria-label="Document"><use href="assets\/icons\.svg#icon-8388608"><\/use><\/svg><span>Conversation twins<\/span><\/a><\/li>/);
   assert.doesNotMatch(html, / open>/, 'no branch leads to this page, so none is open');
   assert.match(html, /<li class="tsd-fixed-accordion-row"><details class="tsd-accordion"><summary class="tsd-accordion-summary" data-key="paracosm\$core" aria-label="Toggle core">/);
   assert.match(html, /<\/details><a href="modules\/paracosm_core\.html" class="tsd-extracted-summary-link">/);

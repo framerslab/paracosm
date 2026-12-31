@@ -365,7 +365,7 @@ export function docsTreeHtml(nodes, page, base) {
   const icon = id => `<use href="${root}assets/icons.svg#icon-${id}"></use>`;
   const label = (node, extra) => {
     const kind = node.path ? KIND_NAMES[node.kind] : 'Folder';
-    const glyph = kind ? `<svg width="20" height="20" class="tsd-kind-icon" aria-label="${kind}">${icon(node.path ? node.icon || node.kind : 'folder')}</svg>` : '';
+    const glyph = kind ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" class="tsd-kind-icon" aria-label="${kind}">${icon(node.path ? node.icon || node.kind : 'folder')}</svg>` : '';
     const words = `${glyph}<span>${breakable(node.text)}</span>`;
     if (!node.path) return `<span>${words}</span>`;
     const here = node.path === page;
@@ -375,7 +375,7 @@ export function docsTreeHtml(nodes, page, base) {
   const row = (node, above) => {
     if (!node.children) return `<li>${label(node, node.class)}</li>`;
     const key = [...above, node.text];
-    const chevron = `<svg width="20" height="20">${icon('chevronDown')}</svg>`;
+    const chevron = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none">${icon('chevronDown')}</svg>`;
     const branch = (inside, name) => `<details class="${attribute(node.class ? `${node.class} tsd-accordion` : 'tsd-accordion')}"${holds(node) ? ' open' : ''}>` +
       `<summary class="tsd-accordion-summary" data-key="${attribute(key.join('$'))}"${name}>${chevron}${inside}</summary>` +
       `<div class="tsd-accordion-details"><ul class="tsd-nested-navigation">${node.children.map(child => row(child, key)).join('')}</ul></div></details>`;

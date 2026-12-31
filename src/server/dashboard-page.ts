@@ -90,25 +90,37 @@ export function openingTab(url: URL): OpeningTab {
   return OPENING_TABS.find(name => name === tab) ?? 'quickstart';
 }
 
+/** What the server knows of a visitor's runs as it sends the page. */
+export interface KnownRuns {
+  /** Whether the server may hold a run for this visitor, live or finished. */
+  run: boolean;
+  /** Whether it keeps an earlier run of theirs, which the pages of no run offer. */
+  last?: boolean;
+  /** Whether the saved run the address names opens on a page of its own make: a digital twin's, or a run's of three leaders and more. */
+  other?: boolean;
+}
+
 /**
  * The frame an address opens on: its tab's, or, after a colon, the page of
- * that tab the address or the visitor's having no run leads to. `run` says
- * whether the server may hold a run for this visitor.
+ * that tab the address or the visitor's having no run leads to.
  */
-export function openingFrame(url: URL, run: boolean): string {
+export function openingFrame(url: URL, { run, last = false, other = false }: KnownRuns): string {
   const query = url.searchParams;
   const tab = openingTab(url);
   const saved = Boolean(query.get('replay'));
+  const empty = last ? 'empty:last' : 'empty';
   switch (tab) {
     case 'sim':
       // A run key's press shows its wait; one with a typed what-if (`prompt`) builds its scenario first.
       if (startsRun(query)) return query.get('prompt')?.trim() ? 'sim:building' : 'sim:starting';
-      // A saved run opens on its result, or on the colony a phone was showing.
-      if (saved) return query.get('watchTurn') === 'end' ? 'sim:result' : query.get('watchPlace') === '2' ? 'sim:second' : 'sim';
-      return run ? 'sim' : 'sim:empty';
+      if (!saved && !run) return `sim:${empty}`;
+      if (saved && other) return 'sim:other';
+      // A run opens on its result where the address says so, else on the colony a phone was showing.
+      return query.get('watchTurn') === 'end' ? 'sim:result' : query.get('watchPlace') === '2' ? 'sim:second' : 'sim';
     case 'reports':
+      return saved || run ? tab : `reports:${empty}`;
     case 'viz':
-      return saved || run ? tab : `${tab}:empty`;
+      return saved || run ? tab : 'viz:empty';
     case 'studio':
       if (query.get('tab') === 'branches' || query.get('sub') === 'branches') return 'studio:branches';
       return query.get('scenario') || query.get('edit') ? 'studio:scenario' : 'studio';
@@ -126,12 +138,14 @@ export function openingFrame(url: URL, run: boolean): string {
 /**
  * Every frame of an address's page in the order they stand: its tab's, and
  * around it, where the address names a saved run, the line that says so and,
- * on Watch and Reports, the run's status line at the foot.
+ * on Watch and Reports, the run's status line at the foot. Watch with no
+ * saved run brings the wait of a launch too, which shows where the browser
+ * knows of one (index.html).
  */
-export function openingFrames(url: URL, run: boolean): string[] {
-  const frame = openingFrame(url, run);
+export function openingFrames(url: URL, runs: KnownRuns): string[] {
+  const frame = openingFrame(url, runs);
   const tab = openingTab(url);
-  if (!url.searchParams.get('replay')) return [frame];
+  if (!url.searchParams.get('replay')) return tab === 'sim' && !startsRun(url.searchParams) ? [frame, 'launch'] : [frame];
   return [
     url.searchParams.get('instead') ? 'saved-line:instead' : 'saved-line',
     frame,
@@ -148,6 +162,9 @@ function scriptJson(value: unknown): string {
 export interface DashboardKnown {
   /** False when the server holds no run for this visitor; true when it does; absent when the address names a run of its own. */
   run?: boolean;
+  /** Whether it keeps an earlier run of theirs, and whether the saved run the address names is no pair's ({@link KnownRuns}). */
+  last?: boolean;
+  other?: boolean;
   /** The first reads' answers by their address, as those addresses answer them. */
   answers: Record<string, unknown>;
 }
@@ -155,8 +172,9 @@ export interface DashboardKnown {
 /** The dashboard's page for `url`: the build's `html` with the header, the frame, the files and the answers written in. */
 export function dashboardPageHtml(html: string, { frames, files }: TabFrames, url: URL, known: DashboardKnown): string {
   const tab = openingTab(url);
-  const name = openingFrame(url, known.run !== false);
-  const frame = openingFrames(url, known.run !== false).map(part => frames[part] ?? '').join('');
+  const runs: KnownRuns = { run: known.run !== false, last: known.last, other: known.other };
+  const empty = openingFrame(url, runs).includes(':empty');
+  const frame = openingFrames(url, runs).map(part => frames[part] ?? '').join('');
   // A press on another tab before the script has drawn stays on the saved run, as the dashboard's own header does.
   const replay = url.searchParams.get('replay');
   const { scripts, styles } = files[tab] ?? { scripts: [], styles: [] };
@@ -170,7 +188,7 @@ export function dashboardPageHtml(html: string, { frames, files }: TabFrames, ur
   // Each piece goes in through a function: a `$` in it is its own and no pattern of replace().
   return html
     .replace(HEADER_PLACE, () => siteHeaderHtml({ page: 'sim', current: tab, ...(replay ? { keep: `replay=${encodeURIComponent(replay)}` } : {}) }))
-    .replace(FRAME_PLACE, () => (frame ? `<section class="boot-frame" data-boot-frame${name.endsWith(':empty') ? '="empty"' : ''} inert aria-hidden="true">${frame}</section>` : ''))
+    .replace(FRAME_PLACE, () => (frame ? `<section class="boot-frame" data-boot-frame${empty ? '="empty"' : ''} inert aria-hidden="true">${frame}</section>` : ''))
     .replace(ANSWERS_PLACE, () => `<script type="application/json" id="${BOOT_ANSWERS_ID}">${scriptJson(answers)}</script>`)
     .replace('</head>', () => `${asked}</head>`);
 }

@@ -2,10 +2,11 @@ import { createElement, useEffect, useState, type ComponentType, type ReactNode 
 import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { LoadProblem, PlaceholderFrame, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
-import { watchOpens, WatchPlaceholder } from '../sim/WatchPlaceholder';
+import { opensAnotherPage, watchOpens, WatchPlaceholder, type WatchOpens } from '../sim/WatchPlaceholder';
 import { ReportsPlaceholder } from '../reports/ReportsPlaceholder';
 import { VizPlaceholder } from '../viz/VizPlaceholder';
 import { useFeedArrivals } from '../../hooks/feedArrivals';
+import { savedSessions } from '../../hooks/useSessions';
 import { watchPlaceFromHref } from '../../tab-routing';
 import { entryScriptUrl, reloadIfTabFileGone } from './tabReload';
 import { TAB_LOADING, TAB_OFFLINE, TAB_FAILED, TAB_RUN_FAILED, TAB_STALLED, TAB_SCENARIO_RETRYING, TRY_AGAIN, TRYING } from './frameWords';
@@ -200,6 +201,13 @@ export function lazyTab<P extends object, Name extends string>(
   return LazyTab;
 }
 
+/** The page of a run that Watch waits for, by the address and, for a saved run, by its row in the saved-run list. */
+function watchPage(): WatchOpens {
+  const replay = new URLSearchParams(window.location.search).get('replay');
+  const row = replay === null ? undefined : savedSessions.getSnapshot().sessions.find(({ id }) => id === replay);
+  return opensAnotherPage(row) ? 'other' : watchOpens(window.location.href);
+}
+
 /**
  * A tab's loading view, said to a screen reader as a loading tab. A tab
  * shows it while its module loads. Watch and Reports show it too until the
@@ -241,7 +249,7 @@ export function TabLoading({ tab, placeholder, scenarioRetrying, failed = false,
       <span className="sr-only">{TAB_LOADING}</span>
       <PlaceholderFrame phase={phase} className={styles.host} inert>
         {placeholder ?? (tab === 'ReportView' ? <ReportsPlaceholder /> : tab === 'SwarmViz' ? <VizPlaceholder />
-          : <WatchPlaceholder opens={watchOpens(window.location.href)} place={watchPlaceFromHref(window.location.href)} />)}
+          : <WatchPlaceholder opens={watchPage()} place={watchPlaceFromHref(window.location.href)} />)}
       </PlaceholderFrame>
     </div>
   );

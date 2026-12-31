@@ -78,7 +78,9 @@
         try {
           const kept = run && !query.get('instead') ? sessionStorage.getItem('paracosm:replay-banner:' + run) : null;
           root.toggleAttribute('data-saved-line-away', kept === 'minimized' || kept === 'closed');
-          root.toggleAttribute('data-run-near', sessionStorage.getItem('paracosm:tabRun') !== null || localStorage.getItem('paracosm:launchPending') === '1');
+          // A launch opens this page: its wait goes on here, in the words of a run key's press where one began it.
+          if (localStorage.getItem('paracosm:launchPending') === '1') root.dataset.launch = sessionStorage.getItem('paracosm:one-press-wait') ? 'press' : 'run';
+          root.toggleAttribute('data-run-near', ['paracosm:tabRun', 'paracosm:keptTwin'].some(key => sessionStorage.getItem(key) !== null));
         } catch {
           // Storage can be unavailable: the page stands as the server sent it.
         }

@@ -35,7 +35,7 @@ test('an address opens on the same tab for the server and for the dashboard', ()
 });
 
 test('the frame follows what the address asks for and whether there is a run', () => {
-  const frame = (path: string, run = false) => openingFrame(at(path), run);
+  const frame = (path: string, run = false, known = {}) => openingFrame(at(path), { run, ...known });
   assert.equal(frame('/sim'), 'quickstart');
   assert.equal(frame('/sim?make=twin'), 'quickstart:twin');
   assert.equal(frame('/sim?tab=sim'), 'sim:empty');
@@ -47,6 +47,13 @@ test('the frame follows what the address asks for and whether there is a run', (
   assert.equal(frame('/sim?start=1&pick=mars-genesis&prompt=%20'), 'sim:starting');
   assert.equal(frame('/sim?start=1&prompt=What%20if%20the%20port%20closed%3F'), 'sim:building');
   assert.equal(frame('/sim?tab=reports'), 'reports:empty');
+  // A run that has ended opens on its result again, saved or not, and a page of no run offers an earlier one.
+  assert.equal(frame('/sim?tab=sim&watchTurn=end', true), 'sim:result');
+  assert.equal(frame('/sim?tab=sim&watchTurn=end'), 'sim:empty');
+  assert.equal(frame('/sim?tab=sim', false, { last: true }), 'sim:empty:last');
+  assert.equal(frame('/sim?tab=reports', false, { last: true }), 'reports:empty:last');
+  assert.equal(frame('/sim?tab=viz', false, { last: true }), 'viz:empty');
+  assert.equal(frame('/sim?tab=sim&replay=abc&watchTurn=end', false, { other: true }), 'sim:other');
   assert.equal(frame('/sim?tab=reports&replay=abc'), 'reports');
   assert.equal(frame('/sim?tab=viz'), 'viz:empty');
   assert.equal(frame('/sim?tab=viz', true), 'viz');
@@ -60,8 +67,12 @@ test('the frame follows what the address asks for and whether there is a run', (
 });
 
 test('a saved run has its line over the tab\'s frame on every tab, and its status line under Watch and Reports', () => {
-  const frames = (path: string) => openingFrames(at(path), false);
-  assert.deepEqual(frames('/sim?tab=sim'), ['sim:empty']);
+  const frames = (path: string, run = false) => openingFrames(at(path), { run });
+  // The wait of a launch comes with Watch, for the browser that knows of one.
+  assert.deepEqual(frames('/sim?tab=sim'), ['sim:empty', 'launch']);
+  assert.deepEqual(frames('/sim?tab=sim', true), ['sim', 'launch']);
+  assert.deepEqual(frames('/sim?start=1'), ['sim:starting']);
+  assert.deepEqual(frames('/sim?tab=reports'), ['reports:empty']);
   assert.deepEqual(frames('/sim?tab=sim&replay=abc'), ['saved-line', 'sim', 'run-status']);
   assert.deepEqual(frames('/sim?tab=reports&replay=abc'), ['saved-line', 'reports', 'run-status']);
   assert.deepEqual(frames('/sim?tab=viz&replay=abc'), ['saved-line', 'viz']);
