@@ -452,6 +452,8 @@ export function mountSiteHeader(bar, hooks) {
 
   function measure() {
     frame = 0;
+    // A row that is not laid out has no widths, and every fold would read as fitting: it is measured once it shows.
+    if (!shown(row)) return;
     const before = fold;
     const keysBefore = shownKeys;
     const active = doc.activeElement;
