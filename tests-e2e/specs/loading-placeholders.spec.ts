@@ -2,12 +2,14 @@
  * Every dashboard view waits for its content the same calm way
  * (src/dashboard/src/components/shared/Loading.tsx):
  *
- * - For the first 400 ms of a load only the view's frame shows. A load that
- *   answers in that time never shows a placeholder.
- * - After that a still placeholder shows in the content's own layout, and the
- *   content lands in the same boxes: each placeholder box lies within 8 px of
- *   the content box that replaces it, and the panel's height changes by at
+ * - A view never stands blank. From its first frame it shows its placeholder,
+ *   drawn in the content's own layout, or its content.
+ * - The content lands in the same boxes: each placeholder box lies within 8 px
+ *   of the content box that replaces it, and the panel's height changes by at
  *   most 8 px.
+ * - A saved run is drawn once, whole: nothing is said of a run half in, and
+ *   its page is not drawn a second time.
+ * - A page with no run says so in its first frame.
  * - A load that fails shows a short status line and a Retry key, never a
  *   placeholder that stays, and Retry loads the content.
  *
@@ -22,28 +24,28 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, type CDPSession, type Page } from '@playwright/test';
+import { openHeldReplay, pageSaysRun } from '../support/held-feed.js';
+import { frame } from '../support/run-frames.js';
+import { sixTurnPairRunFrames } from '../support/six-turn-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on local servers of their own.');
 
 const SIX_TURN_SERVER = 'http://127.0.0.1:3468';
 const SHARED_RUN_SERVER = 'http://127.0.0.1:3462';
 const PICTURES = 'test-pictures/loading-placeholders';
-/** The delay before a placeholder shows (PLACEHOLDER_DELAY_MS). */
-const DELAY_MS = 400;
 /** How far a placeholder box may lie from its content box, and how much the panel may change. */
 const TOLERANCE = 8;
-/** The mark a loading part leaves at the start of its count (LOADING_START_MARK in Loading.tsx). */
-const LOADING_START_MARK = 'paracosm:loading-start';
 /** One recorded frame every this many milliseconds. */
 const STEP_MS = 50;
 const WIDE = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
 
 interface Box { x: number; y: number; width: number; height: number }
 interface Tick {
   at: number;
   /** The phase of each loading frame on the page. */
   phases: string[];
-  /** Each placeholder box shown (its frame past the delay), by name. */
+  /** Each placeholder box shown, by name. */
   placeholders: Record<string, Box>;
   /** Each content box, by name, or null while it is absent or still a placeholder. */
   content: Record<string, Box | null>;
@@ -51,11 +53,6 @@ interface Tick {
 }
 interface Recording {
   ticks: Tick[];
-  /** When the observer first saw a loading part in the document, or null. */
-  mountAt: number | null;
-  /** The earliest start a loading part counted from (its performance mark), or null. */
-  startAt: number | null;
-  navigatedAt: number;
 }
 
 /** A view's journey: its address, its panel, and its content boxes by the name of the placeholder box each replaces. */
@@ -69,10 +66,43 @@ interface View {
   heightFollowsWords: string[];
   /** The content that says the view has drawn. */
   drawn: string;
+  /** The window it opens in; 1440 px wide when left out. */
+  size?: { width: number; height: number };
 }
 
+/** A saved run opened by its address: Watch opens on its first turn and plays, the two colonies side by side. */
 const WATCH: View = {
   name: 'watch',
+  server: SIX_TURN_SERVER,
+  path: '/sim?replay=ID&tab=sim',
+  panel: '#tabpanel-sim',
+  content: {
+    'run-bar': '#tabpanel-sim [data-run-bar]',
+    'colony-1': '#tabpanel-sim [data-testid="watch-grid-panel"][data-place="1"]',
+    'colony-2': '#tabpanel-sim [data-testid="watch-grid-panel"][data-place="2"]',
+    'run-status': 'section[aria-label="Run status"]',
+  },
+  // The colonies take the height their figures and decisions leave.
+  heightFollowsWords: ['colony-1', 'colony-2'],
+  drawn: '#tabpanel-sim [data-testid="watch-grid-panel"][data-place="2"]',
+};
+
+/** The same address on a phone: one colony, its map at full height, over the docked bar. */
+const WATCH_PHONE: View = {
+  ...WATCH,
+  name: 'watch-phone',
+  size: PHONE,
+  content: {
+    'run-bar': '#tabpanel-sim [data-run-bar]',
+    'colony-1': '#tabpanel-sim [data-testid="watch-grid-panel"][data-place="1"]',
+    'run-status': 'section[aria-label="Run status"]',
+  },
+  heightFollowsWords: [],
+  drawn: '#tabpanel-sim [data-testid="watch-grid-panel"][data-place="1"]',
+};
+
+const WATCH_END: View = {
+  name: 'watch-end',
   server: SIX_TURN_SERVER,
   // The address that names the run's end opens Watch on its verdict, as the content below reads it.
   path: '/sim?replay=ID&tab=sim&watchTurn=end',
@@ -123,18 +153,12 @@ const LIBRARY: View = {
 /** Records the page every 50 ms from the document's start into window.__ticks. */
 function recordTicks(config: { panel: string; content: Record<string, string>; step: number }): void {
   const ticks: unknown[] = [];
-  const page = window as unknown as { __ticks: unknown[]; __mountAt: number | null };
-  page.__ticks = ticks;
-  page.__mountAt = null;
+  (window as unknown as { __ticks: unknown[] }).__ticks = ticks;
   const boxOf = (element: Element) => {
     const r = element.getBoundingClientRect();
     return { x: r.left, y: r.top, width: r.width, height: r.height };
   };
-  const mounted = () => {
-    if (page.__mountAt === null && document.querySelector('[data-loading-phase]')) page.__mountAt = performance.now();
-  };
   const tick = () => {
-    mounted();
     const frames = Array.from(document.querySelectorAll<HTMLElement>('[data-loading-phase]'));
     // A placeholder box counts as shown when the browser draws it, whatever
     // its frame's phase says.
@@ -158,17 +182,11 @@ function recordTicks(config: { panel: string; content: Record<string, string>; s
       panel: panel ? panel.getBoundingClientRect().height : null,
     });
   };
-  new MutationObserver(mounted).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-loading-phase'] });
   setInterval(tick, config.step);
 }
 
-async function recordingOf(page: Page, navigatedAt: number): Promise<Recording> {
-  const { ticks, mountAt, startAt } = await page.evaluate(mark => {
-    const record = window as unknown as { __ticks: Tick[]; __mountAt: number | null };
-    const starts = performance.getEntriesByName(mark, 'mark').map(entry => entry.startTime);
-    return { ticks: record.__ticks, mountAt: record.__mountAt, startAt: starts.length ? Math.min(...starts) : null };
-  }, LOADING_START_MARK);
-  return { ticks, mountAt, startAt, navigatedAt };
+async function recordingOf(page: Page): Promise<Recording> {
+  return { ticks: await page.evaluate(() => (window as unknown as { __ticks: Tick[] }).__ticks) };
 }
 
 /** The frames Chromium paints from before navigation, kept with their times. */
@@ -222,9 +240,9 @@ async function savedRunId(page: Page, server: string): Promise<string> {
   return sessions[0].id;
 }
 
-/** Opens `view` at 1440 px, optionally on a throttled connection, and records it until its content has drawn and settled. */
+/** Opens `view` at its size, optionally on a throttled connection, and records it until its content has drawn and settled. */
 async function journey(page: Page, view: View, { throttled, strip, holdData }: { throttled: boolean; strip: string; holdData?: (url: URL) => boolean }): Promise<Recording> {
-  await page.setViewportSize(WIDE);
+  await page.setViewportSize(view.size ?? WIDE);
   const id = view.path.includes('ID') ? await savedRunId(page, view.server) : '';
   await page.addInitScript(recordTicks, { panel: view.panel, content: view.content, step: STEP_MS });
   const recorded = await startFrames(page);
@@ -245,10 +263,10 @@ async function journey(page: Page, view: View, { throttled, strip, holdData }: {
   try {
     await page.goto(`${view.server}${view.path.replace('ID', encodeURIComponent(id))}`);
     await expect(page.locator(view.drawn).first()).toBeVisible({ timeout: 30_000 });
-    // Let the content settle: its fade, a late figure, the fonts.
+    // Let the content settle: a late figure, the fonts.
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.waitForTimeout(600);
-    return await recordingOf(page, startedAt);
+    return await recordingOf(page);
   } finally {
     // The strip is saved for a failed journey too; a failure to save it never hides the test's own error.
     await saveStrip(page, recorded, startedAt, strip, throttled ? 3_000 : 1_500).catch(() => {});
@@ -259,22 +277,28 @@ function said(recording: Recording): string {
   return recording.ticks.map(tick => `${Math.round(tick.at)} ms [${tick.phases.join(',')}] placeholders: ${Object.keys(tick.placeholders).join(',') || '-'}; content: ${Object.entries(tick.content).filter(([, box]) => box).map(([name]) => name).join(',') || '-'}; panel ${tick.panel === null ? '-' : Math.round(tick.panel)}`).join('\n');
 }
 
-/** The rule in both connections: no placeholder before 400 ms from the load's start, and none at all when the content came first. */
-function expectDelayRule(recording: Recording, view: View, label: string): void {
-  const { ticks, mountAt, startAt } = recording;
-  if (mountAt === null) return;
-  // The page counts from the render that started the load, a few ms before
-  // the observer sees the part in the document: read that start from its mark.
-  expect(startAt, `${label}: the loading part marks the start of its count`).not.toBeNull();
-  const start = startAt as number;
-  expect(start, `${label}: the count starts no later than the part shows`).toBeLessThanOrEqual(mountAt);
-  const shown = ticks.filter(tick => Object.keys(tick.placeholders).length > 0);
-  expect(shown.filter(tick => tick.at < start + DELAY_MS).map(tick => Math.round(tick.at - start)),
-    `${label}: no placeholder in the first ${DELAY_MS} ms\n${said(recording)}`).toEqual([]);
-  const first = Object.keys(view.content)[0];
-  const drawnAt = ticks.find(tick => tick.content[first] !== null)?.at;
-  if (drawnAt !== undefined && drawnAt < start + DELAY_MS) {
-    expect(shown.length, `${label}: the content came within ${DELAY_MS} ms, so no placeholder showed\n${said(recording)}`).toBe(0);
+/** The rule in both connections: from the panel's first frame to the settled page it holds the view's placeholder or its content. */
+function expectNeverBlank(recording: Recording, view: View, label: string): void {
+  const { ticks } = recording;
+  const open = ticks.filter(tick => tick.panel !== null);
+  expect(open.length, `${label}: the panel was recorded`).toBeGreaterThan(0);
+  const holds = (tick: Tick) => Object.keys(tick.placeholders).length > 0 || Object.values(tick.content).some(box => box !== null);
+  expect(open.filter(tick => !holds(tick)).map(tick => Math.round(tick.at)), `${label}: no frame of the panel is blank\n${said(recording)}`).toEqual([]);
+  // Once a box holds its content it never goes back to its placeholder.
+  for (const name of Object.keys(view.content)) {
+    const drawnAt = open.findIndex(tick => tick.content[name] !== null);
+    if (drawnAt < 0) continue;
+    expect(open.slice(drawnAt).filter(tick => tick.placeholders[name]).map(tick => Math.round(tick.at)),
+      `${label}: ${name} stays once it is there\n${said(recording)}`).toEqual([]);
+  }
+}
+
+/** A page that stands whole from its first frame: every one of its boxes holds its block or its content in every frame. */
+function expectEveryBoxHeld(recording: Recording, view: View, label: string): void {
+  const open = recording.ticks.filter(tick => tick.panel !== null);
+  for (const name of Object.keys(view.content)) {
+    expect(open.filter(tick => !tick.placeholders[name] && !tick.content[name]).map(tick => Math.round(tick.at)),
+      `${label}: ${name} has its block or its content in every frame\n${said(recording)}`).toEqual([]);
   }
 }
 
@@ -307,51 +331,145 @@ function expectContentLandsInPlace(recording: Recording, view: View, label: stri
   writeFileSync(`${PICTURES}/${label}-boxes.txt`, report.join('\n') + '\n');
 }
 
-test.describe('loading placeholders at 1440 px', () => {
-  for (const view of [WATCH, REPORTS]) {
-    test(`${view.name}: on a normal connection no placeholder shows before 400 ms, and none when the content comes first`, async ({ page }) => {
-      const recording = await journey(page, view, { throttled: false, strip: `${view.name}-normal-1440` });
-      expectDelayRule(recording, view, `${view.name}, normal`);
+test.describe('loading placeholders', () => {
+  for (const view of [WATCH, WATCH_PHONE, WATCH_END, REPORTS, LIBRARY]) {
+    const width = (view.size ?? WIDE).width;
+    test(`${view.name}: on a normal connection the view is never blank`, async ({ page }) => {
+      const recording = await journey(page, view, { throttled: false, strip: `${view.name}-normal-${width}` });
+      expectNeverBlank(recording, view, `${view.name}, normal`);
+      if (view === LIBRARY) expectEveryBoxHeld(recording, view, `${view.name}, normal`);
     });
 
     test(`${view.name}: on a throttled connection the content lands in the placeholder's boxes`, async ({ page }) => {
       test.setTimeout(120_000);
       const recording = await journey(page, view, {
         throttled: true,
-        strip: `${view.name}-throttled-1440`,
+        strip: `${view.name}-throttled-${width}`,
+        holdData: view === LIBRARY ? url => url.pathname === '/api/v1/runs' || url.pathname === '/api/v1/runs/aggregate' : undefined,
       });
-      expectDelayRule(recording, view, `${view.name}, throttled`);
+      expectNeverBlank(recording, view, `${view.name}, throttled`);
+      if (view === LIBRARY) expectEveryBoxHeld(recording, view, `${view.name}, throttled`);
       expectContentLandsInPlace(recording, view, `${view.name}-throttled`);
     });
   }
 });
 
-/** From the tab's first frame to the settled page: its blocks or its content, and never both of two pages or neither. */
-function expectNeverBlank(recording: Recording, view: View, label: string): void {
-  const standing = recording.ticks.filter(tick => tick.panel !== null);
-  expect(standing.length, `${label}: the panel stood\n${said(recording)}`).toBeGreaterThan(0);
-  for (const name of Object.keys(view.content)) {
-    const blank = standing.filter(tick => !tick.placeholders[name] && !tick.content[name]);
-    expect(blank.map(tick => Math.round(tick.at)), `${label}: ${name} has its block or its content in every frame\n${said(recording)}`).toEqual([]);
-  }
+/** What Watch or Reports showed at one moment of its opening. */
+interface Sight {
+  at: number;
+  /** The panel's words, spaces collapsed. */
+  text: string;
+  waits: boolean;
+  /** Whether the run's own page is there, and how opaque it is drawn. */
+  drawn: number | null;
+  /** The run's status line, as a screen reader names it. */
+  status: string | null;
+  /** The run bar's keys, by name. */
+  keys: string[];
 }
 
-test.describe('the Library stands whole from its first frame at 1440 px', () => {
-  test('library: on a normal connection its frame holds from the first frame to the list', async ({ page }) => {
-    const recording = await journey(page, LIBRARY, { throttled: false, strip: 'library-normal-1440' });
-    expectNeverBlank(recording, LIBRARY, 'library, normal');
-  });
+/**
+ * Records what the open tab's panel shows at every change and every frame,
+ * from the document's start. The run's page is marked the first time it is
+ * seen, so a page drawn anew in its place has no mark.
+ */
+function recordSights(): void {
+  const page = window as unknown as { __sights: unknown[] };
+  page.__sights = [];
+  let last = '';
+  const record = () => {
+    const panel = document.querySelector<HTMLElement>('#tabpanel-sim, #tabpanel-reports');
+    if (!panel) return;
+    const run = panel.querySelector<HTMLElement>('[data-watch-root], [data-testid="run-result"]');
+    if (run && !page.__sights.some(sight => (sight as { drawn: number | null }).drawn !== null)) run.dataset.firstDrawn = '';
+    const sight = {
+      text: panel.innerText.replace(/\s+/g, ' ').trim(),
+      // The page's own first frame, which the server sends, waits as the tab does.
+      waits: panel.querySelector('[data-testid="tab-loading"], [data-placeholder-box]') !== null || panel.closest('[data-boot-frame]') !== null,
+      drawn: run ? Number(getComputedStyle(run).opacity) : null,
+      status: document.querySelector('section[aria-label="Run status"] [role="status"]')?.getAttribute('aria-label') ?? null,
+      keys: Array.from(panel.querySelectorAll('[data-watch-play-keys] button'), key => key.getAttribute('aria-label') ?? ''),
+    };
+    const key = JSON.stringify(sight);
+    if (key === last) return;
+    last = key;
+    page.__sights.push({ at: Math.round(performance.now()), ...sight });
+  };
+  new MutationObserver(record).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  const everyFrame = () => {
+    record();
+    requestAnimationFrame(everyFrame);
+  };
+  requestAnimationFrame(everyFrame);
+}
 
-  test('library: on a throttled connection the content lands in the placeholder\'s boxes', async ({ page }) => {
-    test.setTimeout(120_000);
-    const recording = await journey(page, LIBRARY, {
-      throttled: true,
-      strip: 'library-throttled-1440',
-      holdData: url => url.pathname === '/api/v1/runs' || url.pathname === '/api/v1/runs/aggregate',
+const sightsOf = (page: Page): Promise<Sight[]> => page.evaluate(() => (window as unknown as { __sights: Sight[] }).__sights);
+const told = (sights: Sight[]): string => sights.map(sight =>
+  `${sight.at} ms ${sight.waits ? 'waits' : 'open'}, run ${sight.drawn ?? '-'}, status ${sight.status ?? '-'}: ${sight.text.slice(0, 160)}`).join('\n');
+
+test.describe('a saved run is drawn once, whole', () => {
+  for (const tab of ['sim', 'reports'] as const) {
+    test(`${tab === 'sim' ? 'Watch' : 'Reports'} says nothing of a run half in, and draws its page once`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(WIDE);
+      const id = await savedRunId(page, SIX_TURN_SERVER);
+      const frames = sixTurnPairRunFrames();
+      const half = Math.floor(frames.length / 2);
+      const replay = await openHeldReplay(page, frames.slice(0, half));
+      await page.addInitScript(recordSights);
+      try {
+        await page.goto(`${SIX_TURN_SERVER}/sim?replay=${encodeURIComponent(id)}&tab=${tab}`);
+        const panel = page.locator(`#tabpanel-${tab}`);
+        await expect.poll(() => page.evaluate(() => (window as unknown as { feedFrames?: Record<string, number> }).feedFrames?.sim ?? 0),
+          'half the run has reached the page').toBeGreaterThan(10);
+        await page.waitForTimeout(500);
+        await expect(panel.getByTestId('tab-loading'), 'half a run is one wait').toBeVisible();
+        await expect(page.getByRole('status', { name: /^Simulation status:/ })).toHaveCount(0);
+
+        replay.send(...frames.slice(half), frame('replay_done', {}));
+        await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeVisible({ timeout: 20_000 });
+        await expect(panel.locator('[data-watch-root], [data-testid="run-result"]').first()).toBeVisible();
+        await page.waitForTimeout(1_000);
+
+        const sights = await sightsOf(page);
+        const all = told(sights);
+        expect(sights.length, 'the opening was recorded').toBeGreaterThan(1);
+        expect(sights.filter(sight => sight.text === '').map(sight => sight.at), `the panel is never empty\n${all}`).toEqual([]);
+        expect(sights.filter(sight => !sight.waits && sight.drawn === null).map(sight => sight.at), `it waits or shows the run, and nothing else\n${all}`).toEqual([]);
+        expect(sights.filter(sight => sight.drawn !== null && sight.drawn < 1).map(sight => sight.at), `the run lands at once, with no fade\n${all}`).toEqual([]);
+        expect(sights.filter(sight => /Running/.test(sight.status ?? '')).map(sight => sight.status), `a run that is over never reads as running\n${all}`).toEqual([]);
+        expect(sights.filter(sight => /cited no sources|No run yet|No report yet/.test(sight.text)).map(sight => sight.text.slice(0, 200)),
+          `nothing untrue is said on the way\n${all}`).toEqual([]);
+        expect(sights.flatMap(sight => sight.keys).filter(key => /^Turn \d+ is in$/.test(key)), `no turn arrives in a run that is over\n${all}`).toEqual([]);
+        // One wait, then the run: it never goes back to waiting.
+        const landed = sights.findIndex(sight => sight.drawn !== null);
+        expect(sights.slice(landed).filter(sight => sight.waits).map(sight => sight.at), `the run stays once it is there\n${all}`).toEqual([]);
+        await expect(panel.locator('[data-first-drawn]'), `the run's page is the one that was drawn first\n${all}`).toHaveCount(1);
+      } finally {
+        await page.close();
+        replay.close();
+      }
     });
-    expectNeverBlank(recording, LIBRARY, 'library, throttled');
-    expectContentLandsInPlace(recording, LIBRARY, 'library-throttled');
-  });
+  }
+});
+
+test.describe('a page with no run says so in its first frame', () => {
+  for (const [tab, title] of [['sim', 'No run yet.'], ['reports', 'No report yet.']] as const) {
+    test(`${tab === 'sim' ? 'Watch' : 'Reports'} waits for nothing while its feed has not answered`, async ({ page }) => {
+      await page.setViewportSize(WIDE);
+      await pageSaysRun(page, () => false);
+      // The feed never answers: what the page shows it knows from the server's own page.
+      await page.route('**/events', () => new Promise<void>(() => undefined));
+      await page.addInitScript(recordSights);
+      await page.goto(`${SIX_TURN_SERVER}/sim?tab=${tab}`);
+      await expect(page.locator(`#tabpanel-${tab}`).getByRole('heading', { name: title, exact: true })).toBeVisible();
+      await page.waitForTimeout(300);
+      const sights = await sightsOf(page);
+      expect(sights.length, 'the opening was recorded').toBeGreaterThan(0);
+      expect(sights.filter(sight => !sight.text.includes(title)).map(sight => sight.text.slice(0, 160)),
+        `every frame is the empty page\n${told(sights)}`).toEqual([]);
+    });
+  }
 });
 
 test.describe('a failed load shows a status line and Retry', () => {

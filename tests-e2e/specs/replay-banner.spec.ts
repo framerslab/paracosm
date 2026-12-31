@@ -43,8 +43,8 @@ test.describe('Replay banner @replay', () => {
 
     // The cached-playback tag must have a separator preceding it. The
     // bug surfaced as "8:28 AMNo model is called." with no visual break.
-    const text = await banner.innerText();
-    expect(text).toMatch(/\.\s+No model is called\./);
+    // The line has its room from the first frame, and its words once the run is named.
+    await expect(banner).toHaveText(/\.\s+No model is called\.$/);
   });
 
   test('exit button removes ?replay= query param', async ({ page, request }) => {
