@@ -8,6 +8,7 @@
  */
 import type { ReactNode } from 'react';
 import { Placeholder, PlaceholderLine } from '../shared/Loading';
+import { WordShape } from '../shared/WordShape';
 import emptyStyles from '../layout/EmptyTab.module.scss';
 import { GRID_MODE_NAMES } from './grid/GridModePills';
 import fieldStyles from './VizField.module.scss';
@@ -16,11 +17,11 @@ import styles from './SwarmViz.module.scss';
 import own from './VizPlaceholder.module.scss';
 
 /** The tab with no run: one sentence, in the page's column, where the other tabs' empty pages stand. */
-export function VizEmpty({ place = 'colony' }: {
-  /** The scenario's own word for its place. */
+export function VizEmpty({ place }: {
+  /** The scenario's own word for its place; without it, on a page that has no scenario yet, a bar keeps the word's room. */
   place?: string;
 }) {
-  return <VizWords>Run a simulation to see the {place} visualization.</VizWords>;
+  return <VizWords>Run a simulation to see the {place ?? <WordShape words="colony" />} visualization.</VizWords>;
 }
 
 /** The tab's words where there is nothing to draw. `said` makes them a status a screen reader hears. */

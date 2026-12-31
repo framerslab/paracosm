@@ -42,7 +42,7 @@ const TABS: readonly TabCase[] = [
   { tab: 'quickstart', path: '/sim', marked: 'quickstart', words: 'Make or choose a scenario' },
   { tab: 'sim', path: '/sim?tab=sim', marked: 'sim', words: 'No run yet' },
   { tab: 'studio', path: '/sim?tab=studio', marked: 'studio', words: 'Make a scenario' },
-  { tab: 'viz', path: '/sim?tab=viz', marked: 'viz', words: 'Run a simulation to see the colony visualization.' },
+  { tab: 'viz', path: '/sim?tab=viz', marked: 'viz', words: 'Run a simulation to see' },
   { tab: 'library', path: '/sim?tab=library', marked: 'library', words: 'Library' },
   { tab: 'reports', path: '/sim?tab=reports', marked: null, words: 'No report yet' },
   { tab: 'chat', path: '/sim?tab=chat', marked: null, words: 'Talk with the people of this run' },

@@ -10,9 +10,15 @@ import { VizEmpty, VizPlaceholder } from './VizPlaceholder.js';
 const wordsOf = (html: string): string => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 
 test('with no run the tab says one sentence, in the scenario’s own word for its place', () => {
-  assert.equal(wordsOf(renderToStaticMarkup(<VizEmpty />)), 'Run a simulation to see the colony visualization.');
-  assert.equal(wordsOf(renderToStaticMarkup(<VizEmpty place="station" />)), 'Run a simulation to see the station visualization.');
-  assert.ok(!renderToStaticMarkup(<VizEmpty />).includes('data-placeholder'));
+  const html = renderToStaticMarkup(<VizEmpty place="company" />);
+  assert.equal(wordsOf(html), 'Run a simulation to see the company visualization.');
+  assert.ok(!html.includes('data-placeholder'));
+});
+
+test('a page that has no scenario yet names no place, and keeps the room of its word', () => {
+  const html = renderToStaticMarkup(<VizEmpty />);
+  assert.equal(wordsOf(html), 'Run a simulation to see the visualization.');
+  assert.match(html, /see the <span[^>]*data-shape=""[^>]*><\/span> visualization\./);
 });
 
 test('a run on its way holds two fields, the timeline and the views by name', () => {
