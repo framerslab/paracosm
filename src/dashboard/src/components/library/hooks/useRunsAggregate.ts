@@ -52,8 +52,18 @@ export function useRunsAggregate(filters: TotalsFilters = {}, refreshKey = 0, en
     setError(null);
     earlyFetch(totalsPath(filters), { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((data: RunsAggregate) => { setStats(data); setStatsKey(queryKey); setReadAt(Date.now()); setLoading(false); })
-      .catch(err => { if (err.name !== 'AbortError') { setError(err.message); setLoading(false); } });
+      .then((data: RunsAggregate) => {
+        if (ctrl.signal.aborted) return;
+        setStats(data);
+        setStatsKey(queryKey);
+        setReadAt(Date.now());
+        setLoading(false);
+      })
+      .catch(err => {
+        if (ctrl.signal.aborted) return;
+        setError(err.message);
+        setLoading(false);
+      });
     return () => ctrl.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey, refreshKey, attempt, enabled]);

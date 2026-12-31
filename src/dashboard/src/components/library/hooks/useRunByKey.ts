@@ -6,6 +6,7 @@
  * @module paracosm/dashboard/library/hooks/useRunByKey
  */
 import * as React from 'react';
+import { within } from '../../../within.js';
 import type { RunGroupRow } from '../../../../../server/services/run-groups.js';
 
 /** What the lookup knows of the run a key names. */
@@ -18,6 +19,21 @@ export type RunByKey =
   | { status: 'none' }
   /** The lookup did not answer. */
   | { status: 'failed' };
+
+/** A link waits for the whole lookup, including its body. Only an answer can say the run is missing. */
+export async function readRunByKey(key: string, signal: AbortSignal): Promise<RunByKey> {
+  try {
+    const data = await within(async bounded => {
+      const res = await fetch(`/api/v1/runs?group=run&limit=1&runKey=${encodeURIComponent(key)}`, { signal: bounded });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json() as { runs?: RunGroupRow[] };
+    }, { signal });
+    const run = data.runs?.[0];
+    return run ? { status: 'found', run } : { status: 'none' };
+  } catch {
+    return { status: 'failed' };
+  }
+}
 
 /**
  * Reads the run a key names, once a key is given; `null` asks nothing.
@@ -33,15 +49,9 @@ export function useRunByKey(key: string | null, attempt = 0): RunByKey {
     if (key === null || typeof fetch === 'undefined') return;
     const ctrl = new AbortController();
     setState({ key, answer: { status: 'loading' } });
-    fetch(`/api/v1/runs?group=run&limit=1&runKey=${encodeURIComponent(key)}`, { signal: ctrl.signal })
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((data: { runs?: RunGroupRow[] }) => {
-        const run = data.runs?.[0];
-        setState({ key, answer: run ? { status: 'found', run } : { status: 'none' } });
-      })
-      .catch((err: Error) => {
-        if (err.name !== 'AbortError') setState({ key, answer: { status: 'failed' } });
-      });
+    void readRunByKey(key, ctrl.signal).then(answer => {
+      if (!ctrl.signal.aborted) setState({ key, answer });
+    });
     return () => ctrl.abort();
   }, [key, attempt]);
 

@@ -94,6 +94,7 @@ export function useSavedRun(sessionId: string | null): {
     setError(null);
     earlyFetch(savedRunPath(sessionId), { signal: ctrl.signal })
       .then(r => {
+        ctrl.signal.throwIfAborted();
         if (r.ok) return r.text();
         // The server says it no longer has it: what was kept of it goes too.
         // Any other error leaves the read kept, to show offline as it was read.
@@ -102,13 +103,14 @@ export function useSavedRun(sessionId: string | null): {
         throw new Error(`HTTP ${r.status}`);
       })
       .then(text => {
+        if (ctrl.signal.aborted) return;
         const read = computeGameState(eventsFromFrames(text), true);
         keepLast(lastRead, sessionId, read);
         setState(read);
         setLoading(false);
       })
       .catch((err: Error) => {
-        if (err.name === 'AbortError') return;
+        if (ctrl.signal.aborted) return;
         // The read did not reach the server: offline, a replay read before shows as it was read.
         const before = navigator.onLine === false ? lastRead.get(sessionId) : undefined;
         if (before) {
