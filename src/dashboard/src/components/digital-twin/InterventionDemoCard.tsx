@@ -60,7 +60,7 @@ import { useEffect, useRef, useState } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { draftString, readDraftObject, writeDraft } from '../quickstart/builder-draft';
 import type { RunSectionLine } from '../quickstart/RunSectionTabs';
-import { TWIN_CARD_ASIDE, TWIN_CARD_COPY, TWIN_CARD_TITLE, TWIN_EXAMPLES, TWIN_SCENARIO_PARAM } from './twinCardWords';
+import { TWIN_CARD_ASIDE, TWIN_CARD_COPY, TWIN_CARD_TITLE, TWIN_EXAMPLES, TWIN_EXAMPLE_LINES, TWIN_SCENARIO_PARAM } from './twinCardWords';
 import styles from './InterventionDemoCard.module.scss';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
@@ -175,7 +175,7 @@ const PRESETS: Record<string, Preset> = {
   // The docs' worked example (README.md, docs/HTTP_API.md, the digital twin API page), in the scenario its request names.
   person: {
     label: 'Person · product change',
-    blurb: 'First Week With a Tool: a shift nurse new to the tool meets a three-step setup in short breaks on a phone.',
+    blurb: TWIN_EXAMPLE_LINES['product-first-week'].blurb,
     // As scenarios/product-first-week.json states them (setup.defaultPopulation, labels.populationNoun, setup.defaultTurns).
     scenario: { id: 'product-first-week', name: 'First Week With a Tool', people: 1, noun: { one: 'person', many: 'people' }, turns: 4 },
     markers: [{ id: 'new-to-tool', value: true }],
@@ -198,7 +198,7 @@ const PRESETS: Record<string, Preset> = {
   },
   medical: {
     label: 'Patient · treatment',
-    blurb: 'T2D + GLP-1 Care: a type 2 diabetes patient on a 12-week semaglutide and lifestyle protocol.',
+    blurb: TWIN_EXAMPLE_LINES['t2d-glp1-protocol'].blurb,
     // As scenarios/t2d-glp1-protocol.json states them (setup.defaultPopulation, labels.populationNoun,
     // setup.defaultTurns) and its home page row repeats them; the first screen's end-to-end test holds all three together.
     scenario: { id: 't2d-glp1-protocol', name: 'T2D + GLP-1 Care', people: 1, noun: { one: 'patient', many: 'patients' }, turns: 6 },

@@ -7,7 +7,7 @@ import { carryOnePressWait } from './first-screen/onePress';
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { InterventionDemoCardProps } from '../digital-twin/InterventionDemoCard';
 import { TwinCardPlaceholder } from '../digital-twin/TwinCardPlaceholder';
-import { TWIN_SCENARIO_PARAM } from '../digital-twin/twinCardWords';
+import { twinExampleIn } from '../digital-twin/twinCardWords';
 import type { TwinStage } from '../digital-twin/TwinStartBand';
 import { CompareModal } from '../compare/CompareModal';
 import { lazyTab } from '../layout/lazyTab';
@@ -40,7 +40,7 @@ import styles from './QuickstartView.module.scss';
 const TwinCard = lazyTab<InterventionDemoCardProps, 'InterventionDemoCard'>(
   () => import('../digital-twin/InterventionDemoCard'),
   'InterventionDemoCard',
-  () => <TwinCardPlaceholder example={Boolean(new URLSearchParams(window.location.search).get(TWIN_SCENARIO_PARAM))} />,
+  () => <TwinCardPlaceholder example={twinExampleIn(window.location.search)} />,
 );
 
 export interface QuickstartViewProps {

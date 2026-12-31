@@ -14,6 +14,7 @@
  */
 import type { RunSection } from '../../../tab-routing';
 import { TwinCardPlaceholder } from '../../digital-twin/TwinCardPlaceholder';
+import type { TwinExample } from '../../digital-twin/twinCardWords';
 import { WordShape } from '../../shared/WordShape';
 import { BriefWaiting } from '../BriefWaiting';
 import { RunSectionTabsPlaceholder } from '../RunSectionTabsPlaceholder';
@@ -58,7 +59,7 @@ function SimulationPlaceholder() {
 }
 
 /** The Digital twin tab's heading and lead, over its card's own placeholder. */
-function TwinPlaceholder({ example }: { example: boolean }) {
+function TwinPlaceholder({ example }: { example?: TwinExample }) {
   return (
     <>
       <div className={viewStyles.twinHead}>
@@ -70,8 +71,8 @@ function TwinPlaceholder({ example }: { example: boolean }) {
   );
 }
 
-/** The Run tab's placeholder. `section` is the tab the address opens on; `example` says it names an example for the digital twin. */
-export function RunPlaceholder({ section = 'simulation', example = false }: { section?: RunSection; example?: boolean }) {
+/** The Run tab's placeholder. `section` is the tab the address opens on; `example` is the one it opens the digital twin on. */
+export function RunPlaceholder({ section = 'simulation', example }: { section?: RunSection; example?: TwinExample }) {
   return (
     <div className={viewStyles.view}>
       <RunSectionTabsPlaceholder section={section} />

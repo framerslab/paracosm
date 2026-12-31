@@ -69,6 +69,9 @@ export function readTabFrames(distDir: string): TabFrames {
   }
 }
 
+/** The examples a digital twin's address can open its card on (`twin`), as twinExampleIn reads them (components/digital-twin/twinCardWords.ts). */
+export const TWIN_EXAMPLES: readonly string[] = ['product-first-week', 't2d-glp1-protocol'];
+
 /** Whether a run key's press (`start=1`) asks this address to start its run, which opens on Watch. */
 function startsRun(query: URLSearchParams): boolean {
   return query.get('start') === '1' && query.get('make') !== 'twin' && !query.has('replay');
@@ -131,8 +134,8 @@ export function openingFrame(url: URL, { run, last = false, other = false }: Kno
     case 'settings':
       return query.get('tab') === 'log' || query.get('sub') === 'log' ? 'settings:log' : 'settings';
     case 'quickstart':
-      // A digital twin's address can name an example its card opens on (`twin`, components/digital-twin/twinCardWords.ts).
-      return query.get('make') !== 'twin' ? 'quickstart' : query.get('twin') ? 'quickstart:twin:example' : 'quickstart:twin';
+      if (query.get('make') !== 'twin') return 'quickstart';
+      return TWIN_EXAMPLES.includes(query.get('twin') ?? '') ? `quickstart:twin:${query.get('twin')}` : 'quickstart:twin';
     case 'chat':
       // An address that names a person opens on the conversation with them, as the panel reads it (readChatPlace, tab-routing.ts).
       return query.get('agent') ? 'chat:person' : 'chat';

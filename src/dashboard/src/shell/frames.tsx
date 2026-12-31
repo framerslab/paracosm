@@ -40,7 +40,8 @@ const SCENARIO = <WordShape words="Mars Genesis" />;
 const FRAMES: Record<string, ReactElement> = {
   quickstart: <RunPlaceholder />,
   'quickstart:twin': <RunPlaceholder section="twin" />,
-  'quickstart:twin:example': <RunPlaceholder section="twin" example />,
+  'quickstart:twin:product-first-week': <RunPlaceholder section="twin" example="product-first-week" />,
+  'quickstart:twin:t2d-glp1-protocol': <RunPlaceholder section="twin" example="t2d-glp1-protocol" />,
   sim: <WatchPlaceholder />,
   'sim:second': <WatchPlaceholder place={1} />,
   'sim:result': <WatchPlaceholder opens="result" />,

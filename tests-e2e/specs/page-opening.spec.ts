@@ -226,7 +226,7 @@ for (const size of SIZES) {
       expect(moved(record)).toEqual([]);
     });
 
-    for (const [opened, named] of [['empty', ''], ['on an example', '&twin=product-first-week']] as const) test(`the digital twin's form, ${opened}, stands before the page's script runs, and its card lands on it`, async ({ page }) => {
+    for (const [opened, named] of [['empty', ''], ['on a person', '&twin=product-first-week'], ['on a patient', '&twin=t2d-glp1-protocol']] as const) test(`the digital twin's form, ${opened}, stands before the page's script runs, and its card lands on it`, async ({ page }) => {
       await visit(page);
       await page.addInitScript(readFrames);
       const run = await holdEntry(page);
@@ -246,11 +246,11 @@ for (const size of SIZES) {
       const before = await groups('[data-boot-frame]');
       const barBefore = await frame.locator('[data-placeholder-box="run-start"]').boundingBox();
       expect(Object.keys(before)).toEqual(['Subject', 'Intervention', 'Run']);
-      await page.screenshot({ path: `${PICTURES}/twin${named ? '-example' : ''}-${size.width}-1-before-script.png` });
+      await page.screenshot({ path: `${PICTURES}/twin-${opened.replaceAll(' ', '-')}-${size.width}-1-before-script.png` });
       await run();
       await expect(page.locator('#run-panel-twin').getByRole('group', { name: 'Subject', exact: true }).getByRole('textbox', { name: 'ID', exact: true })).toBeVisible();
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `${PICTURES}/twin${named ? '-example' : ''}-${size.width}-2-drawn.png` });
+      await page.screenshot({ path: `${PICTURES}/twin-${opened.replaceAll(' ', '-')}-${size.width}-2-drawn.png` });
       const after = await groups('#run-panel-twin');
       for (const [name, box] of Object.entries(before)) {
         for (const side of [0, 1] as const) expect.soft(Math.abs(after[name]![side] - box[side]), `${name}: ${JSON.stringify(box)} became ${JSON.stringify(after[name])}`).toBeLessThanOrEqual(8);

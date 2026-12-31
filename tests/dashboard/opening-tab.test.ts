@@ -5,9 +5,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OPENING_TABS, nearFrames, openingFrame, openingFrames, openingTab } from '../../src/server/dashboard-page.js';
+import { OPENING_TABS, TWIN_EXAMPLES, nearFrames, openingFrame, openingFrames, openingTab } from '../../src/server/dashboard-page.js';
 import { DASHBOARD_TABS, getDashboardTabFromHref, movedRunSettingsHref, readChatPlace, savedRunPlayHref } from '../../src/dashboard/src/tab-routing.js';
 import { onePressWatchHref } from '../../src/dashboard/src/components/quickstart/first-screen/onePress.js';
+import { TWIN_EXAMPLE_LINES, twinExampleIn } from '../../src/dashboard/src/components/digital-twin/twinCardWords.js';
 import { studioOpens } from '../../src/dashboard/src/components/studio/studioOpens.js';
 
 const ORIGIN = 'https://paracosm.example';
@@ -39,7 +40,11 @@ test('the frame follows what the address asks for and whether there is a run', (
   const frame = (path: string, run = false, known = {}) => openingFrame(at(path), { run, ...known });
   assert.equal(frame('/sim'), 'quickstart');
   assert.equal(frame('/sim?make=twin'), 'quickstart:twin');
-  assert.equal(frame('/sim?tab=quickstart&make=twin&twin=product-first-week'), 'quickstart:twin:example');
+  assert.deepEqual(TWIN_EXAMPLES, Object.keys(TWIN_EXAMPLE_LINES), 'the server knows the examples the card has');
+  for (const named of [...TWIN_EXAMPLES, 'mars-genesis', 'constructor', '']) {
+    const example = twinExampleIn(`?make=twin&twin=${named}`);
+    assert.equal(frame(`/sim?tab=quickstart&make=twin&twin=${named}`), example ? `quickstart:twin:${example}` : 'quickstart:twin', named);
+  }
   assert.equal(frame('/sim?twin=product-first-week'), 'quickstart');
   assert.equal(frame('/sim?tab=sim'), 'sim:empty');
   assert.equal(frame('/sim?tab=sim', true), 'sim');
