@@ -6,6 +6,8 @@
  */
 import * as React from 'react';
 import type { ExampleRun } from '../../../../../server/services/run-groups.js';
+import { earlyFetch } from '../../../earlyAnswers';
+import { EXAMPLES_PATH } from '../libraryReads.js';
 
 /**
  * The server's example runs, read once `enabled` turns true. `attempt`
@@ -29,7 +31,7 @@ export function useExampleRuns(enabled: boolean): {
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
-    fetch('/sessions/examples', { signal: ctrl.signal })
+    earlyFetch(EXAMPLES_PATH, { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: { examples?: ExampleRun[] }) => {
         setExamples(Array.isArray(data.examples) ? data.examples : []);

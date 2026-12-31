@@ -40,9 +40,11 @@ export function forgetRunArtifact(runId: string): void {
 export function useRunArtifact(runId: string | null): RunArtifactResult {
   const [attempt, setAttempt] = React.useState(0);
   const retry = React.useCallback(() => setAttempt(value => value + 1), []);
-  const [state, setState] = React.useState<Read>({
-    record: null, artifact: null, loading: false, error: null, status: null, fromMemory: false,
-  });
+  // Loading from the first render: the request starts in an effect, so a
+  // first paint of a run being opened is a read under way.
+  const [state, setState] = React.useState<Read>(() => ({
+    record: null, artifact: null, loading: runId !== null && typeof fetch !== 'undefined', error: null, status: null, fromMemory: false,
+  }));
   // The run whose earlier read is on screen: reading it again leaves it there until the answer comes.
   const remembered = React.useRef<string | null>(null);
   const refresh = React.useCallback(() => {

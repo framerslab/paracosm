@@ -6,6 +6,8 @@
  * @module paracosm/dashboard/library/hooks/useScenarioCounts
  */
 import * as React from 'react';
+import { earlyFetch } from '../../../earlyAnswers';
+import { SCENARIO_COUNTS_PATH } from '../libraryReads.js';
 
 /**
  * Reads every scenario the visitor has run, with its count of runs.
@@ -20,7 +22,7 @@ export function useScenarioCounts(version = 0): Array<{ scenarioId: string; runs
   React.useEffect(() => {
     if (typeof fetch === 'undefined') return;
     const ctrl = new AbortController();
-    fetch('/api/v1/runs/scenarios', { signal: ctrl.signal })
+    earlyFetch(SCENARIO_COUNTS_PATH, { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: { scenarios?: Array<{ scenarioId: string; runs: number }> }) => setScenarios(data.scenarios ?? []))
       .catch((err: Error) => { if (err.name !== 'AbortError') setScenarios(null); });

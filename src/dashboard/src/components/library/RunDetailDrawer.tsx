@@ -12,7 +12,7 @@ import type { RunRecord } from '../../../../server/services/run-record.js';
 import { buildReplayShareUrl } from '../../hooks/shareUrl.helpers';
 import { useShareLink } from '../../hooks/useShareLink';
 import { ShareLinkNote } from '../shared/ShareLinkNote';
-import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry, useReveal } from '../shared/Loading.js';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry } from '../shared/Loading.js';
 
 export interface RunDetailDrawerProps {
   runId: string | null;
@@ -55,8 +55,6 @@ function LeaderLine({ record }: { record: RunRecord }): JSX.Element {
 export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
   const { runId, open, onClose, onArtifactLoaded, onRunMissing, onReplayed } = props;
   const { record, artifact, verdict, loading, error, status, retry } = useRunArtifact(open ? runId : null);
-  // The run's details fade in over their placeholder when it showed.
-  const reveal = useReveal('run-drawer', Boolean(artifact && record));
   const drawerRef = React.useRef<HTMLDivElement | null>(null);
   const lastFocusedRef = React.useRef<HTMLElement | null>(null);
   const shareLink = useShareLink();
@@ -175,7 +173,7 @@ export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
             </div>
           )}
           {artifact && record && (
-            <div className={reveal}>
+            <div>
               <section className={styles.summary}>
                 <span className={styles.modeBadge} data-mode={artifact.metadata.mode}>{artifact.metadata.mode}</span>
                 <h2>{artifact.metadata.scenario.name}</h2>
@@ -234,9 +232,8 @@ export const DRAWER_LOADING = 'Loading the run…';
 
 /**
  * The run's details while they load, under the dashboard's loading rule:
- * nothing for the first moment, then still lines where the details go, and
- * after the stall time a status line with Retry. A screen reader hears that
- * the run is loading throughout.
+ * still lines where the details go, and after the stall time a status line
+ * with Retry. A screen reader hears that the run is loading throughout.
  */
 function DrawerPlaceholder({ onRetry }: { onRetry: () => void }): JSX.Element {
   const [restart, retry] = useRetry(onRetry);
