@@ -453,12 +453,6 @@ function fromAnotherSite(req: IncomingMessage, allowedOrigins: ReadonlySet<strin
   }
 }
 
-/**
- * True when a page of this site sent the request, as a browser says it: an
- * Origin that is this site's, or `Sec-Fetch-Site: same-origin`. A script
- * sends neither unless it copies them, so this only decides which share of
- * the day's free totals a request draws on and never lets one past a limit.
- */
 /** How long the dashboard's page waits for an answer it could carry. */
 const PAGE_ANSWER_WAIT_MS = 60;
 
@@ -473,6 +467,12 @@ async function soon<T>(answer: Promise<T>): Promise<T | undefined> {
   }
 }
 
+/**
+ * True when a page of this site sent the request, as a browser says it: an
+ * Origin that is this site's, or `Sec-Fetch-Site: same-origin`. A script
+ * sends neither unless it copies them, so this only decides which share of
+ * the day's free totals a request draws on and never lets one past a limit.
+ */
 function sentByOwnPage(req: IncomingMessage, allowedOrigins: ReadonlySet<string>): boolean {
   if (fromAnotherSite(req, allowedOrigins)) return false;
   const origin = req.headers.origin;

@@ -144,6 +144,8 @@ export function createSessionSummaries(kept = SESSION_SUMMARIES_KEPT): (
         const session = await store.getSession(id);
         if (!session) continue;
         summary = summariseExampleRun(session);
+        // Reading a run's frames holds the server: other requests go between two of them, and whoever has only a moment goes on without the rest.
+        await new Promise<void>(resolve => { setImmediate(resolve); });
       }
       cache.set(id, summary);
       while (cache.size > Math.max(1, kept)) cache.delete(cache.keys().next().value!);

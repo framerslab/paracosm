@@ -2,6 +2,8 @@
 // tone, well under 4.5 to 1 against the page, so it reads as waiting and
 // never as content. Nothing pulses or shimmers.
 @mixin placeholder-tone {
+  // A system palette (forced colours) would drop the tone, and with it show the unseen words of a loading shape.
+  forced-color-adjust: none;
   background-color: var(--edge-control);
   border-radius: 3px;
   opacity: 0.3;

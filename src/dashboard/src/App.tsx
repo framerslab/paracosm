@@ -94,6 +94,8 @@ import type { WipeOutcome } from './components/settings/StoredData';
 import { markKeyRefused } from './components/settings/refusedKeys';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
 import { PageFoot } from './components/layout/PageFoot';
+import { FEED_FAILURE_HOLD_MS } from './components/layout/lazyTab';
+import { useHeldFor } from './components/shared/Loading';
 import { RunStatusBar } from './components/layout/RunStatusBar';
 import { RunStatusBarPlaceholder } from './components/layout/RunStatusBarPlaceholder';
 import { ToastProvider, useToast } from './components/shared/Toast';
@@ -2109,6 +2111,8 @@ function AppContent() {
   const showTwinUsage = showsDigitalTwin && twinUsageShown(twinLaunchHeld, twinAcknowledged);
   const showStatusCost = showsDigitalTwin ? showTwinUsage : showPairUsage;
   const phoneHead = useMediaQuery('(width < 600px)');
+  // The feed has failed long enough for the tab to say so: nothing else on the page waits for its run then.
+  const feedFailing = useHeldFor(sse.status === 'error', FEED_FAILURE_HOLD_MS);
   // On a phone the conversation covers the run whole, so no key and no screen reader reaches the run under it.
   const runCovered = talk.shown && phoneHead;
   // On a phone a saved run's result stands in its saved-run line, so one line stands over the field and not two (#594).
@@ -2846,7 +2850,7 @@ function AppContent() {
           {/* A saved run on Watch or Reports brings the run status line with
               it: while the run loads, the line's box holds its place, so the
               panel above keeps its height when the run arrives. */}
-          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && !sse.feedRead &&
+          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && !feedFailing && !sse.feedRead &&
             (activeTab === 'sim' || activeTab === 'reports') &&
             <RunStatusBarPlaceholder tab={activeTab === 'sim' ? 'SimView' : 'ReportView'} />}
           {runExists && <RunStatusBar

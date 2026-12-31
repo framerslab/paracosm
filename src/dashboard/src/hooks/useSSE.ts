@@ -1065,8 +1065,12 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         : new EventSource(sourceUrl);
       esRef.current = es;
       streamRunKeyRef.current = tabRun?.runKey ?? null;
-      // A saved run is drawn once, whole: its frames wait for the last of them.
-      if (replaySessionId) hold.start('whole');
+      if (replaySessionId) {
+        // A saved run is drawn once, whole: its frames wait for the last of them.
+        hold.start('whole');
+        // Read again after its stream broke off, it is on its way once this one has opened, and no longer failed.
+        es.addEventListener('open', () => setState(prev => (prev.status === 'error' ? { ...prev, status: 'connecting' } : prev)));
+      }
       let connected = false;
       // Every frame goes through the hold, which runs it at once unless a
       // saved run is on its way, or a run that opened before the page knew its
