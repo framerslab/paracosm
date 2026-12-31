@@ -134,9 +134,11 @@ export interface MineAnswer { visitor: boolean; limit: number; rows: MineRow[] }
 export function mineOf(body: unknown): MineAnswer | null {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
   const { scenarios, visitor, limit } = body as { scenarios?: unknown; visitor?: unknown; limit?: unknown };
+  if (!Array.isArray(scenarios) && visitor !== false) return null;
   const rows = Array.isArray(scenarios)
     ? scenarios.filter((row): row is MineRow => typeof row === 'object' && row !== null && typeof (row as MineRow).id === 'string')
     : [];
+  if (Array.isArray(scenarios) && scenarios.length && !rows.length) return null;
   return { visitor: visitor === true, limit: numberOf(limit) ?? 10, rows };
 }
 
@@ -144,7 +146,7 @@ export function mineOf(body: unknown): MineAnswer | null {
 export async function readMine(signal?: AbortSignal): Promise<MineAnswer | null> {
   try {
     const res = await earlyFetch('/scenarios/mine', { signal });
-    return res.ok ? mineOf(await bodyOf(res)) : null;
+    return res.ok ? mineOf(await res.json()) : null;
   } catch {
     return null;
   }
