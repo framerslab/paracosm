@@ -1403,10 +1403,10 @@ test('pictures', async ({ browser }, info) => {
           await expect(foot.getByRole('button', { name: 'Analytics choices', exact: true })).toBeInViewport({ ratio: 1 });
           await capture('foot');
 
-          await page.route(tabScripts, route => route.abort());
           // More's menu asked for its first tab's code as it opened for its picture: a page loaded again holds none.
           await page.reload();
-          await expect(page.getByRole('heading', { name: 'No run yet.', exact: true })).toBeVisible();
+          await expect(emptyTitle(page, 'No run yet.')).toBeVisible();
+          await page.route(tabScripts, route => route.abort());
           await openTab(page, 'reports');
           await expect(page.getByRole('status').filter({ hasText: tabFailure })).toBeVisible();
           await capture('tab-did-not-load');

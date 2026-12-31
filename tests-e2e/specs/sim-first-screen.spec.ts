@@ -512,7 +512,8 @@ screenTest('the brief holds the scenario’s words from the frame that names the
       const named = document.querySelector('[data-testid="run-first-screen"] h1');
       if (named) {
         w.namedFrames += 1;
-        if (document.querySelector<HTMLTextAreaElement>('#quickstart-seed-field')?.value === '') w.emptyBriefs += 1;
+        const brief = document.querySelector<HTMLTextAreaElement>('#quickstart-seed-field');
+        if (!brief || brief.value === '') w.emptyBriefs += 1;
         if (!document.querySelector('[data-testid="run-section-line"]')) w.emptyBriefs += 1;
       }
       requestAnimationFrame(look);

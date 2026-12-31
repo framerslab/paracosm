@@ -846,6 +846,8 @@ test('a saved run on its way holds its fields and its timeline in their boxes', 
     timeline: '[data-testid="viz-timeline"]',
   });
   for (const name of ['first', 'second', 'timeline'] as const) {
-    for (const side of [0, 2] as const) expect(Math.abs(after[name]![side] - before[name]![side]), name).toBeLessThanOrEqual(8);
+    for (const side of [0, 1, 2, 3] as const) {
+      expect(Math.abs(after[name]![side] - before[name]![side]), `${name}: ${JSON.stringify(before[name])} became ${JSON.stringify(after[name])}`).toBeLessThanOrEqual(8);
+    }
   }
 });
