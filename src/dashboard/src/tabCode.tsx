@@ -4,9 +4,9 @@
  *
  * The page's own script waits for the opening tab's file before it draws
  * (main.tsx), so the first drawing holds the tab. The others are asked for
- * once the page is up and idle, and at once for a tab whose key the pointer,
- * the keyboard or a finger comes to, with the first reads that tab makes, so
- * a press finds the tab ready and shows it whole.
+ * once the page is up and idle, and at once for a tab whose key the pointer
+ * rests on, or the keyboard or a press comes to, with the first reads that tab
+ * makes, so a press finds the tab ready and shows it whole.
  *
  * @module paracosm/dashboard/tabCode
  */
@@ -80,8 +80,8 @@ export function openingTabReady(tab: DashboardTab): Promise<void> {
 }
 
 /**
- * A key that opens `tab` has the pointer, the focus or a finger on it: its
- * file and its first reads are asked for. `ownRun` says the page holds a run
+ * A key that opens `tab` has the pointer resting on it, the focus or a press:
+ * its file and its first reads are asked for. `ownRun` says the page holds a run
  * of the visitor's, which Chat then talks with in place of the example.
  */
 export function tabNear(tab: DashboardTab, page: { ownRun: boolean }): void {

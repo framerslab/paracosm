@@ -13,7 +13,7 @@ import styles from './TopBar.module.scss';
 interface TopBarProps {
   activeTab: DashboardTab;
   onTabChange: (tab: DashboardTab) => void;
-  /** Called as the pointer, the focus or a finger comes to the key of another tab, ahead of the press. */
+  /** Called as the pointer rests on the key of another tab, or the focus or a press comes to it, ahead of the tab's opening. */
   onTabNear?: (tab: DashboardTab) => void;
   scenario: ScenarioClientPayload;
   hasEvents: boolean;
@@ -70,6 +70,9 @@ export function runActionsAnchor(): HTMLElement | null {
   if (!key || key.getClientRects().length > 0) return key;
   return document.querySelector<HTMLElement>('#root .sh-more');
 }
+
+/** How long the pointer stays on a key before the page reads ahead for its tab: one that only passes over the header asks the server nothing. */
+const REST_MS = 60;
 
 /**
  * The place, among its links and keys, of the one that has the focus in the
@@ -330,17 +333,24 @@ export function TopBar({
     </div>
   ) : null;
 
+  // The key the pointer rests on, until it has rested there long enough to be going to press it.
+  const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stopResting = () => clearTimeout(resting.current);
+  useEffect(() => stopResting, []);
   /** Tells the page which tab's key an event came to: a key of the row, or a row of More's menu. */
-  const near = (event: { target: EventTarget }) => {
+  const near = (event: { type: string; target: EventTarget }) => {
+    stopResting();
     const named = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tab]')?.dataset.tab : undefined;
     const tab = DASHBOARD_TABS.find(id => id === named);
-    if (tab !== undefined && tab !== activeTab) onTabNear?.(tab);
+    if (tab === undefined || tab === activeTab) return;
+    if (event.type === 'pointerover') resting.current = setTimeout(() => onTabNear?.(tab), REST_MS);
+    else onTabNear?.(tab);
   };
 
   return (
     <>
       <div ref={host} className={styles.host} dangerouslySetInnerHTML={{ __html: html }}
-        onPointerOver={near} onFocus={near} onTouchStart={near} />
+        onPointerOver={near} onPointerLeave={stopResting} onPointerDown={near} onFocus={near} />
       {slot && runActions ? createPortal(runActions, slot) : null}
     </>
   );
