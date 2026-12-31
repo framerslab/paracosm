@@ -496,7 +496,9 @@ for (const size of [PHONE, WIDE]) {
     for (const [name, box] of Object.entries(before)) {
       expect(box, `${name} stood`).not.toBeNull();
       for (const side of [0, 1, 2, 3] as const) {
-        expect(Math.abs(after[name]![side] - box![side]), `${name}: ${JSON.stringify(box)} became ${JSON.stringify(after[name])}`).toBeLessThanOrEqual(size.width < 600 ? 28 : 4);
+        expect(Math.abs(after[name]![side] - box![side]), `${name}: ${JSON.stringify(box)} became ${JSON.stringify(after[name])}`)
+          // The bar keeps room for the hosted demo's lines on free runs; this server's one line is shorter.
+          .toBeLessThanOrEqual(size.width < 600 ? 28 : 8);
       }
     }
   });
@@ -2209,8 +2211,11 @@ screenTest('the hosted Start notice reports a pending count and unlimited free r
     const count = notice.getByTestId('notice-count');
     await expect(bar).toHaveAttribute('data-stuck', 'true');
     await expect(key).toBeDisabled();
-    await expect(count).toHaveText("Checking today's free-run count.");
-    await expect(barLines.locator('p')).toHaveText(["Checking today's free-run count."]);
+    // Nothing is said of the count before it is in: a bar keeps each line's place, and the key's name says what it waits for.
+    await expect(count).toHaveText('');
+    await expect(count.locator('[data-shape]')).toHaveCount(1);
+    await expect(key).toHaveAccessibleName(CHECKING);
+    for (const line of await barLines.locator('p').all()) await expect(line).toHaveText('');
 
     answer.open();
     await expect(key).toBeEnabled();

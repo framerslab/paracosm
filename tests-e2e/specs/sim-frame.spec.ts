@@ -81,7 +81,7 @@ test('feature 1: the page’s script did not load', async ({ page }) => {
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });
     await page.goto(SIM);
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Paracosm home' })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Paracosm, home', exact: true })).toBeVisible();
     const failure = page.locator('#boot-failed');
     await expect(failure).toBeVisible();
     await expect(failure).toContainText('This page did not load. Reload to try again.');
@@ -1370,6 +1370,7 @@ test('pictures', async ({ browser }, info) => {
           extraHTTPHeaders: { 'x-real-ip': `192.0.2.${120 + lookIndex * 2 + widthIndex + info.retry * 4}` },
         });
         const page = await context.newPage();
+        await fetchTabsOnPress(page);
         const capture = async (state: string) => {
           await expect(page.locator('#pcc')).toBeHidden();
           await page.screenshot({
