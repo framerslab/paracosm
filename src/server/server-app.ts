@@ -110,7 +110,7 @@ import {
   countedPage,
   type SiteAnalyticsIds,
 } from './site-analytics.js';
-import { dashboardPageHtml, openingTab, readTabFrames, type DashboardKnown } from './dashboard-page.js';
+import { PAGE_ANSWERS_HEADER, dashboardPageHtml, openingTab, readTabFrames, type DashboardKnown } from './dashboard-page.js';
 import {
   createRunRecord, hashActorConfig, publicResultFrame, recordedRunProvenance,
   resolveRunProvenance, withoutBrief, withRunProvenance,
@@ -3295,6 +3295,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * the page never waits on one.
    */
   const dashboardKnown = async (req: IncomingMessage, url: URL): Promise<DashboardKnown> => {
+    if (req.headers[PAGE_ANSWERS_HEADER] === 'none') return { answers: {} };
     const answers: Record<string, unknown> = {
       '/admin-config': adminConfigAnswer(req),
       '/rate-limit': rateLimitAnswer(req, true),

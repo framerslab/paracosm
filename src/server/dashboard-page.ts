@@ -31,6 +31,13 @@ export const TAB_FRAMES_FILE = 'tab-frames.json';
 /** The element the answers stand in; src/dashboard/src/earlyAnswers.ts reads it by this id. */
 export const BOOT_ANSWERS_ID = 'boot-answers';
 
+/**
+ * A request that carries this header with `none` gets the page without its
+ * answers, and the page then asks each route itself, as it does for an answer
+ * that was late. A test that lays its own answers over the routes sends it.
+ */
+export const PAGE_ANSWERS_HEADER = 'x-paracosm-page-answers';
+
 /** Where index.html takes the header, the frame and the answers. */
 const HEADER_PLACE = '<!--dashboard:header-->';
 const FRAME_PLACE = '<!--dashboard:frame-->';

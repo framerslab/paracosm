@@ -24,6 +24,9 @@ import type { DashboardTab } from '../../src/dashboard/src/tab-routing.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo\'s pages stand on a local server of their own.');
 
+// The page as a visitor gets it, with its answers (playwright.config.ts leaves them out for the other specs).
+test.use({ extraHTTPHeaders: {} });
+
 const SITE = 'http://127.0.0.1:3464';
 const PICTURES = 'test-pictures/page-opening';
 const SIZES = [{ width: 1440, height: 900 }, { width: 390, height: 844 }] as const;

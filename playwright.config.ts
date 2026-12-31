@@ -36,6 +36,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL: process.env.PARACOSM_E2E_BASE_URL ?? 'http://127.0.0.1:3456',
+    // The dashboard's page carries the answers it reads first (src/server/dashboard-page.ts).
+    // Most specs lay their own answers over the routes, so they open the page without them;
+    // page-opening.spec.ts and the specs of a page's first frame open it as a visitor does.
+    extraHTTPHeaders: { 'x-paracosm-page-answers': 'none' },
     // CI uploads no trace, and recording one slows the retry of a large run's test past its limit.
     trace: process.env.CI ? 'off' : 'on-first-retry',
     screenshot: 'only-on-failure',
