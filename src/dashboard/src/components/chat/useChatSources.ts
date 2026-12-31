@@ -3,7 +3,7 @@
  * record, and the hour's free messages.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { earlyFetch, takeBootAnswer } from '../../earlyAnswers';
+import { bootAnswer, earlyFetch } from '../../earlyAnswers';
 import { within } from '../../within';
 import type { ChatSourceEvent } from './chatRun';
 
@@ -155,6 +155,9 @@ function retryAfter(failures: number): number {
   return Math.min(60_000, 5_000 * 2 ** Math.min(failures, 4));
 }
 
+/** The free messages as this page knew them last: the panel made anew for another run shows them while it reads them again. */
+let lastKnown: ChatAllowance | null = null;
+
 /**
  * The hour's free messages, read from `GET /rate-limit` when Chat opens and
  * before any question, in a read that spends no message. Null until the
@@ -171,10 +174,11 @@ export function useChatAllowance(wanted: boolean): {
   asked: boolean;
   setAllowance: (next: ChatAllowance, refusal?: boolean) => void;
 } {
-  const [page] = useState(() => (wanted ? takeBootAnswer('/rate-limit') as { chat?: unknown } | null | undefined : undefined));
+  const [page] = useState(() => (wanted && lastKnown === null ? bootAnswer('/rate-limit') as { chat?: unknown } | null | undefined : undefined));
   // An answer with no figures is one too: this server sets no limit, and there is no line to wait for.
-  const [allowance, hold] = useState<ChatAllowance | null>(() => (page ? readAllowance(page.chat) : null));
+  const [allowance, hold] = useState<ChatAllowance | null>(() => (page ? readAllowance(page.chat) : lastKnown));
   const [asked, setAsked] = useState(!page);
+  useEffect(() => { if (allowance) lastKnown = allowance; }, [allowance]);
   /** The hour the last read that arrived was for: null before any, so the first open reads. */
   const readFor = useRef<number | null>(page ? 0 : null);
   const [hour, setHour] = useState(0);
