@@ -13,7 +13,8 @@
  * The page is read once a frame, from the first frame of each document, by a
  * script that runs before the page's own. The server is the hosted demo's
  * (tests-e2e/support/consent-server.ts), whose pages carry the analytics
- * control under the dashboard. Pictures of each tab before its script has run,
+ * control under the dashboard and, on this spec's own port, the answers the
+ * page reads first. Pictures of each tab before its script has run,
  * and once it has drawn, are saved under test-pictures/page-opening/, which CI
  * uploads.
  */
@@ -24,10 +25,7 @@ import type { DashboardTab } from '../../src/dashboard/src/tab-routing.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo\'s pages stand on a local server of their own.');
 
-// The page as a visitor gets it, with its answers (playwright.config.ts leaves them out for the other specs).
-test.use({ extraHTTPHeaders: {} });
-
-const SITE = 'http://127.0.0.1:3464';
+const SITE = 'http://127.0.0.1:3510';
 const PICTURES = 'test-pictures/page-opening';
 const SIZES = [{ width: 1440, height: 900 }, { width: 390, height: 844 }] as const;
 

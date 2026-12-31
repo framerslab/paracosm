@@ -110,7 +110,7 @@ import {
   countedPage,
   type SiteAnalyticsIds,
 } from './site-analytics.js';
-import { PAGE_ANSWERS_HEADER, dashboardPageHtml, openingTab, readTabFrames, type DashboardKnown } from './dashboard-page.js';
+import { dashboardPageHtml, openingTab, readTabFrames, type DashboardKnown } from './dashboard-page.js';
 import {
   createRunRecord, hashActorConfig, publicResultFrame, recordedRunProvenance,
   resolveRunProvenance, withoutBrief, withRunProvenance,
@@ -3298,10 +3298,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * (dashboardPageHtml): the first reads every tab makes, those the opening
    * tab adds, and whether the server holds a run for this visitor. An answer
    * that is not ready at once is left out, and the page asks for it itself:
-   * the page never waits on one.
+   * the page never waits on one. With PARACOSM_PAGE_ANSWERS=off the page
+   * carries none and asks each route, as the browser tests that lay their own
+   * answers over those routes need it to.
    */
+  const pageAnswers = env.PARACOSM_PAGE_ANSWERS !== 'off';
   const dashboardKnown = async (req: IncomingMessage, url: URL): Promise<DashboardKnown> => {
-    if (req.headers[PAGE_ANSWERS_HEADER] === 'none') return { answers: {} };
+    if (!pageAnswers) return { answers: {} };
     const answers: Record<string, unknown> = {
       '/admin-config': adminConfigAnswer(req),
       '/rate-limit': rateLimitAnswer(req, true),

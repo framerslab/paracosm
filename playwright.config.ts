@@ -13,6 +13,11 @@ function onlyServers(servers: FixtureServers): FixtureServers {
   return ports?.length ? servers.filter(({ url }) => url !== undefined && ports.includes(new URL(url).port)) : servers;
 }
 
+// The suite's servers leave their answers out of the dashboard's page (src/server/server-app.ts,
+// dashboardKnown): most specs lay their own over the routes, and a page that came with the
+// server's would never ask. The page opening spec's server puts them back (web-servers.ts).
+process.env.PARACOSM_PAGE_ANSWERS ??= 'off';
+
 /**
  * Playwright config for the Paracosm dashboard E2E suite.
  *
@@ -36,10 +41,6 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL: process.env.PARACOSM_E2E_BASE_URL ?? 'http://127.0.0.1:3456',
-    // The dashboard's page carries the answers it reads first (src/server/dashboard-page.ts).
-    // Most specs lay their own answers over the routes, so they open the page without them;
-    // page-opening.spec.ts and the specs of a page's first frame open it as a visitor does.
-    extraHTTPHeaders: { 'x-paracosm-page-answers': 'none' },
     // CI uploads no trace, and recording one slows the retry of a large run's test past its limit.
     trace: process.env.CI ? 'off' : 'on-first-retry',
     screenshot: 'only-on-failure',

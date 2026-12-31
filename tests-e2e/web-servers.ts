@@ -499,8 +499,17 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
         'builder-compile.spec.ts', 'builder-tabs.spec.ts', 'consent-bar.spec.ts', 'digital-twin-events.spec.ts',
         'digital-twin-page.spec.ts', 'landing-below-first-screen.spec.ts', 'landing-first-screen.spec.ts',
         'landing-leader-card.spec.ts', 'run-figures.spec.ts', 'run-leaders.spec.ts', 'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
-        'page-opening.spec.ts', 'site-header-pictures.spec.ts', 'tab-keeps-its-run.spec.ts', 'twin-baseline.spec.ts', 'visitor-keys-and-age.spec.ts',
+        'site-header-pictures.spec.ts', 'tab-keeps-its-run.spec.ts', 'twin-baseline.spec.ts', 'visitor-keys-and-age.spec.ts',
       ],
+    }),
+    // The same server for the spec of how each page opens: its dashboard page
+    // carries the server's answers, as the hosted demo's does.
+    server({
+      name: 'page opening',
+      command: 'PORT=3510 CONSENT_SINK_PORT=3511 npx tsx tests-e2e/support/consent-server.ts',
+      ports: [3510, 3511],
+      specs: ['page-opening.spec.ts'],
+      env: { PARACOSM_PAGE_ANSWERS: 'on' },
     }),
   ];
 }
