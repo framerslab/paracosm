@@ -33,7 +33,8 @@ import { looksLikeScenario } from './creator/scenarioShape.js';
 import { FILES_NOTE, FILE_KINDS, START_HEADING, START_LEAD, STUDIO_SUB_TABS } from './startWords.js';
 import { studioArrivalFrom } from './studioArrival.js';
 import { KEPT_BY_MAKER, OPENS_ONLINE, arrivalWords, copyHereWords, editRequestFrom, heldNowhere, hrefWithoutEdit, notAnswered, type EditRequest } from './editScenario.js';
-import { keptFromServer, readMine } from './creator/scenarioServer.js';
+import { keptFromServer } from './creator/scenarioServer.js';
+import { readOpening } from './readOpening.js';
 import { digestOfText } from './creator/fileDigest.js';
 import { PlaceholderFrame } from '../shared/Loading.js';
 import { CreatorPlaceholder } from './StudioPlaceholder.js';
@@ -170,17 +171,11 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     // The visitor opened another scenario, or left this one, while the server was read: that choice stands.
     const passed = () => opening !== openCount.current;
     try {
-      const res = await fetch(`/scenario/source?${new URLSearchParams({ id })}`, { cache: 'no-store' });
+      const { status, answer, mine } = await readOpening(id);
       if (passed()) return true;
-      if (res.status === 403 || res.status === 404) return false;
-      if (!res.ok) return again(res.status);
-      const answer = await res.json() as { kind?: string; digest?: string; revision?: string; source?: unknown; provenance?: unknown };
-      if (passed()) return true;
-      if (typeof answer.source !== 'object' || answer.source === null) return again(res.status);
+      if (status === 403 || status === 404) return false;
+      if (!answer || typeof answer.source !== 'object' || answer.source === null) return again(status);
       const sourceKind = answer.kind ?? '';
-      // The source route answers a preparation to anyone who names it, so the visitor's list says whose it is.
-      const mine = sourceKind === 'draft' || sourceKind === 'studio' ? await readMine() : null;
-      if (passed()) return true;
       if (sourceKind === 'studio' && !mine) return again(0);
       const row = mine?.rows.find(entry => entry.id === id);
       // The visitor's own scenario opens as itself; any other opens as their copy.
@@ -206,7 +201,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     if (addressRead.current || subTab !== 'author') return;
     addressRead.current = true;
     const named = scenarioFromHref(window.location.href);
-    if (!named) return;
+    if (!named || editRequestFrom(window.location.href)) return;
     void openYours(named, named).then((found) => {
       if (!found) setNotFound(named);
       setAddressOpening(false);
@@ -234,20 +229,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     setStartNote(null);
     setWaiting(null);
     setKind({ text: openingWords });
-    // The answer's type is named: `typeof answer` here would read the `null` it starts as.
-    type SourceAnswer = { kind?: string; digest?: string; revision?: string; source?: unknown; provenance?: unknown };
-    let answer: SourceAnswer | null = null;
-    let status = 0;
-    try {
-      const res = await fetch(`/scenario/source?${new URLSearchParams({ id: request.id })}`, { cache: 'no-store' });
-      status = res.status;
-      if (res.ok) answer = await res.json() as SourceAnswer | null;
-    } catch {
-      // No answer, or one that does not parse: `answer` stays null.
-    }
-    if (passed()) return;
-    const kept = keptScenario(request.id);
-    const keptDigest = kept ? await digestOfText(kept.text) : '';
+    const { status, answer, kept, keptDigest, mine } = await readOpening(request.id, true);
     if (passed()) return;
     if (!answer || typeof answer.source !== 'object' || answer.source === null) {
       if (kept) {
@@ -303,8 +285,6 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     const digest = typeof answer.digest === 'string' ? answer.digest : '';
     // The visitor's own: kept in this browser, or a draft or preparation of theirs on the server.
     // The source route answers a preparation to anyone who names it, so the visitor's list says whose it is.
-    const mine = !kept && (sourceKind === 'draft' || sourceKind === 'studio') ? await readMine() : null;
-    if (passed()) return;
     if (!kept && sourceKind === 'studio' && !mine) {
       again(0);
       return;
