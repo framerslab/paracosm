@@ -72,7 +72,7 @@ test('Chat\'s frame is the conversation where the panel reads a person in the ad
     ['/sim?tab=chat&run=example&colony=2&agent=col-erik-lindqvist', true], ['/sim?tab=chat&replay=abc&agent=col-erik-lindqvist', true],
   ] as const) {
     assert.equal(readChatPlace(at(path).href).agent !== null, person, path);
-    assert.equal(openingFrame(at(path), false), person ? 'chat:person' : 'chat', path);
+    assert.equal(openingFrame(at(path), { run: false }), person ? 'chat:person' : 'chat', path);
   }
 });
 

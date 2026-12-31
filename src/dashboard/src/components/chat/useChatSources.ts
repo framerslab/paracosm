@@ -170,11 +170,12 @@ export function useChatAllowance(wanted: boolean): {
   asked: boolean;
   setAllowance: (next: ChatAllowance, refusal?: boolean) => void;
 } {
-  const [written] = useState(() => (wanted ? readAllowance((bootAnswer('/rate-limit') as { chat?: unknown } | null | undefined)?.chat) : null));
-  const [allowance, hold] = useState<ChatAllowance | null>(written);
-  const [asked, setAsked] = useState(written === null);
+  const [page] = useState(() => (wanted ? bootAnswer('/rate-limit') as { chat?: unknown } | null | undefined : undefined));
+  // An answer with no figures is one too: this server sets no limit, and there is no line to wait for.
+  const [allowance, hold] = useState<ChatAllowance | null>(() => (page ? readAllowance(page.chat) : null));
+  const [asked, setAsked] = useState(!page);
   /** The hour the last read that arrived was for: null before any, so the first open reads. */
-  const readFor = useRef<number | null>(written === null ? null : 0);
+  const readFor = useRef<number | null>(page ? 0 : null);
   const [hour, setHour] = useState(0);
   /** Reads that failed in a row: each one puts the next further off. */
   const [failures, setFailures] = useState(0);

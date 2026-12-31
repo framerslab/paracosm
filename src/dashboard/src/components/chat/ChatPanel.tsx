@@ -26,11 +26,11 @@ import {
   type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode,
 } from 'react';
 import { AiWritten } from '../shared/AiWritten';
+import { useFeedArrivals } from '../../hooks/feedArrivals';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { tabRunHeader } from '../../tab-run';
 import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { useScenarioContext } from '../../App';
-import { bootAnswer } from '../../earlyAnswers';
 import { getActorColorVar, type GameState } from '../../hooks/useGameState';
 import {
   createChatPlaceHref, createDashboardTabHref, createSettingsKeyHref, createWatchPlaceHref, createWatchTurnHref,
@@ -311,9 +311,7 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   const { state: example, retry: retryExample } = useChatExampleRun(shows && showsExample);
   const exampleIn = example.status === 'ready';
   const [waitedEnough, setWaitedEnough] = useState(false);
-  // The server can have written into the page that this visitor has no run.
-  const [noRunWritten] = useState(() => bootAnswer('run') === false);
-  const landsLater = exampleIn && !waitedEnough && (allowanceWaits || (!feedRead && !noRunWritten));
+  const landsLater = exampleIn && !waitedEnough && (allowanceWaits || !feedRead);
   useEffect(() => {
     if (!shows || !exampleIn || waitedEnough) return undefined;
     const timer = window.setTimeout(() => setWaitedEnough(true), TOGETHER_MS);
@@ -2030,7 +2028,9 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   const [retries, retryPeople] = useRetry(awaitsSaved ? onRetrySavedRun : retryExample);
   // A run can take long to read on a slow line, so neither read is cut short: the wait is counted, anew for each run and for each Try again.
   const awaitedRun = awaitsSaved ? savedRun : EXAMPLE_RUN;
-  const waitedTooLong = useLoadingPhase(peopleAwaited, { key: `chat-people:${awaitedRun}`, restart: `${awaitedRun}:${retries}` }) === 'stalled';
+  // A saved run that is still coming in has not stalled, however long it is.
+  const arrivals = useFeedArrivals();
+  const waitedTooLong = useLoadingPhase(peopleAwaited, { key: `chat-people:${awaitedRun}`, restart: `${awaitedRun}:${retries}:${arrivals}` }) === 'stalled';
   /** Whether the read is taking too long, which is said with Try again as a failure is. An example run that is in is about to be drawn. */
   const peopleStalled = waitedTooLong && (awaitsSaved || !exampleIn);
   /** Whether the people are being read. A run whose first turn plays, and a read that failed or takes too long, say so instead. */
