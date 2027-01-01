@@ -220,6 +220,7 @@ jobs:
     # whose state would otherwise go under APP_DIR.
     env:
       SERVER_IP: ${{ secrets.SERVER_IP }}
+      SERVER_PORT: ${{ secrets.SERVER_PORT }}
       APP_DIR: ${{ secrets.APP_DIR }}
     steps:
       - name: Check out the deployed commit
@@ -275,7 +276,9 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s %s\n' "$SERVER_IP" "$SERVER_HOST_KEY" > ~/.ssh/known_hosts
-          printf 'Host *\n  StrictHostKeyChecking yes\n  UserKnownHostsFile ~/.ssh/known_hosts\n  GlobalKnownHostsFile /dev/null\n  UpdateHostKeys no\n' > ~/.ssh/config
+          # The host may answer SSH on a port other than 22 (secret SERVER_PORT). HostKeyAlias keeps
+          # the pinned key tied to the address alone, whatever the port.
+          printf 'Host *\n  Port %s\n  HostKeyAlias %s\n  StrictHostKeyChecking yes\n  UserKnownHostsFile ~/.ssh/known_hosts\n  GlobalKnownHostsFile /dev/null\n  UpdateHostKeys no\n' "${SERVER_PORT:-22}" "$SERVER_IP" > ~/.ssh/config
           chmod 600 ~/.ssh/config
 
       - name: Deploy to Linode
