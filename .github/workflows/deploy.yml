@@ -271,7 +271,7 @@ jobs:
           : "${SERVER_IP:?SERVER_IP is not set}"
           : "${SERVER_HOST_KEY:?SERVER_HOST_KEY is not set}"
           [[ "$SERVER_IP" =~ ^[][A-Za-z0-9.:_-]+$ ]] || { echo "::error::SERVER_IP must be one address"; exit 1; }
-          [[ "${SERVER_PORT:-22}" =~ ^[1-9][0-9]{0,4}$ ]] || { echo "::error::SERVER_PORT must be a port number"; exit 1; }
+          [[ "${SERVER_PORT:-22}" =~ ^[1-9][0-9]{0,4}$ ]] && (( ${SERVER_PORT:-22} <= 65535 )) || { echo "::error::SERVER_PORT must be a port number"; exit 1; }
           [[ "$SERVER_HOST_KEY" =~ ^ssh-ed25519\ [A-Za-z0-9+/]+={0,3}$ ]] || { echo "::error::Expected one ed25519 host key"; exit 1; }
           umask 077
           mkdir -p ~/.ssh
