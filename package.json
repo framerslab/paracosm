@@ -132,7 +132,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "pdf-lib": "^1.17.1",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.18",
     "typedoc": "^0.28.20",
     "typescript": "^5.4.0"
   },
