@@ -116,7 +116,7 @@
     "leader:b": "npx tsx src/cli/run-b.ts"
   },
   "dependencies": {
-    "@framers/agentos": "^0.24.18",
+    "@framers/agentos": "^0.27.0",
     "@framers/agentos-ext-web-search": "^1.5.1",
     "@framers/sql-storage-adapter": "^0.9.10",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
