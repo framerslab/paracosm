@@ -6,9 +6,7 @@ actions:
   deploy: ask
 deny_paths:
   - "**/.env"
-  - "**/.env.local"
-  - "**/.env.production"
-  - "**/.env.development"
+  - "**/.env.*"
   - "**/*.pem"
   - "**/*.key"
   - "**/*id_rsa*"
@@ -18,4 +16,4 @@ deny_paths:
 
 # GUARDS.md
 
-Repository guardrails for coding agents and MCP tools working on Paracosm (`framerslab/paracosm`).
+Repository guardrails policy for Paracosm (`framerslab/paracosm`). `.github/workflows/guards.yml` validates this policy in CI via `framerslab/guards.md@v1`; to enforce these rules before local coding-agent or MCP tool calls, run `npx guards-md init --hooks` (and optional `npx guards-md lock`).
