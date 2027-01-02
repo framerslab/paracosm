@@ -1,0 +1,26 @@
+name: GUARDS.md
+
+on:
+  pull_request:
+    paths:
+      - "GUARDS.md"
+      - "**/GUARDS.md"
+      - ".guards/**"
+      - ".github/workflows/guards.yml"
+  push:
+    branches: [master]
+    paths:
+      - "GUARDS.md"
+      - "**/GUARDS.md"
+      - ".guards/**"
+
+permissions:
+  contents: read
+
+jobs:
+  guards:
+    name: Validate GUARDS.md policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: framerslab/guards.md@v1
