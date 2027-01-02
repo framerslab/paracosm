@@ -6,10 +6,13 @@ actions:
   deploy: ask
 deny_paths:
   - "**/.env"
-  - "**/.env.*"
-  - "!**/.env.example"
+  - "**/.env.local"
+  - "**/.env.production"
+  - "**/.env.development"
   - "**/*.pem"
   - "**/*.key"
+  - "**/*id_rsa*"
+  - "**/*id_ed25519*"
   - "secrets/**"
 ---
 
